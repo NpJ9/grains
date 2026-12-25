@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Grains film visuals</title>
+<meta name="claude:search" content="Slow vintage film visuals to leave running while making music. Choose city lights, neon, aurora, sand or charcoal animation, a space reel, or one after Whitney, Smith, McLaren, Ruttmann, Belson or Lye, let it listen to live music, double-expose up to four layers, fold them in mirrors, and run them through film stock, halation, grain, dust, echo and television effects. A timeline arranges reels, your own video clips and a song on tracks, with Ableton-style automation lanes for every effect control, and exports an MP4. Looks like a 1970s space documentary; also a music visualiser, VJ tool, video synth or music video editor.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="screen" aria-label="Moving picture"></canvas>
+  <div id="bar">
+    <div id="title"><h1 id="reelName">Grains</h1><p id="reelNote">Threading the projector</p></div>
+    <nav aria-label="Playback">
+      <button id="prev">Back</button><button id="next">Next</button>
+      <button id="play">Pause</button><button id="shuffle">Shuffle</button><button id="music">Music</button>
+      <button id="timeline">Timeline</button>      <button id="full">Full screen</button><button id="open" aria-expanded="false" aria-controls="panel">Controls</button>
+    </nav>
+  </div>
+  <p id="say" role="status"></p>
+</main>
+<aside id="panel" aria-label="Controls" hidden>
+  <header>
+    <div id="tabs" role="tablist" aria-label="Control groups"></div>
+    <button id="close" aria-label="Close controls"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 2l12 12M14 2L2 14" stroke="currentColor" stroke-width="1.4"/></svg></button>
+  </header>
+  <div id="body" role="tabpanel"></div>
+</aside>
+<section id="dock" aria-label="Timeline" hidden></section>
+<script src="js/scenes.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/patch.js"></script>
+<script src="js/reels.js"></script>
+<script src="js/scenes-film.js"></script>
+<script src="js/scenes-light.js"></script>
+<script src="js/ear.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/film.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/cut.js"></script>
+<script src="js/lanes.js"></script>
+<script src="js/timeline.js"></script>
+<script src="js/export.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

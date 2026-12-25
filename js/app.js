@@ -1,0 +1,172 @@
+// Ties it together: the clock, loading and saving reels, keys, and picture size.
+const App = (() => {
+  const $=id=>document.getElementById(id), KEY='grains.v1';
+  const store={ get(){ try{ return JSON.parse(localStorage.getItem(KEY))||{}; }catch{ return {}; } }, put(o){ try{ localStorage.setItem(KEY,JSON.stringify(o)); return true; }catch{ return false; } } };
+  const DEF={pace:1,light:0,age:1,move:1,fps:24,detail:0,cycle:0,bpm:90,react:1,smooth:.45,sens:1};
+  const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+  const src={}, phases=[0,.3,.6,0], layerPhase=new Map(), fxClock=new Map();
+  const A={ patch:null, set:{...DEF}, mine:[], current:'reel:0', src, phases, paused:calm };
+  const env=A.env={t:20,frame:0,src,get move(){return A.set.move;},get age(){return A.set.age;},get react(){return Ear.on?A.set.react:0;},clock:f=>fxClock.has(f.id)?fxClock.get(f.id):env.t*(f.p.speed??1),phase:l=>layerPhase.get(l.id)??l.seed};
+  MOVERS.forEach((_,i)=>SOURCES['m'+(i+1)]={name:()=>`${i+1} ${SHAPES[(Cut.on?Cut.target():A.patch).movers[i].shape]}`,get:()=>wave(A.patch.movers[i].shape,phases[i],i*50)});
+
+  // ---- history and storage
+  const past=[]; let lastSaved='', dirty=true;
+  const pack=p=>({name:p.name,note:p.note,layers:p.layers.map(({id,...l})=>l),fx:p.fx,movers:p.movers});
+  const snap=()=>JSON.stringify([A.current,pack(A.patch)]);
+  const persist=()=>store.put({set:A.set,mine:A.mine,current:A.current,patch:pack(A.patch)});
+  // On the timeline these belong to the film, not the live reel.
+  A.touch=()=>{ if(Cut.on) return Cut.touch(); dirty=true; };
+  A.commit=()=>{ if(Cut.on){ persist(); return Cut.commit(); } dirty=true; const s=snap(); if(s!==lastSaved){ if(lastSaved) past.push(lastSaved); if(past.length>80) past.shift(); lastSaved=s; const u=$('undo'); if(u) u.disabled=!past.length; } persist(); };
+  A.canUndo=()=>past.length>0;
+  A.undo=()=>{ const s=past.pop(); if(!s) return UI.say('Nothing to undo'); const [cur,p]=JSON.parse(s); lastSaved=''; use(p,cur,true); };
+
+  // ---- reels
+  let fade=0, waiting=0, lastChange=performance.now();
+  const find=k=>{ const [t,i]=k.split(':'); return t==='reel'?REELS[+i]:t==='mine'?A.mine.find(r=>r.key===i)?.patch:null; };
+  async function use(raw,key,keepLooks){
+    const p=cleanPatch(raw), my=++waiting, t0=performance.now();
+    if(engine) while(!engine.all(engine.keysFor(p))){ if(performance.now()-t0>400) UI.title({name:p.name,note:'Developing'}); await new Promise(r=>setTimeout(r,30)); if(my!==waiting) return; }
+    if(A.patch&&engine?.hold()) fade=1;
+    engine?.forget(); layerPhase.clear();
+    A.patch=p; A.current=key; lastChange=performance.now(); UI.title(p);
+    if(!keepLooks) UI.fresh();
+    A.commit(); UI.draw();
+  }
+  A.load=k=>{ const r=find(k); if(r) return use(r,k); };
+  const list=()=>[...REELS.map((_,i)=>'reel:'+i),...A.mine.map(r=>'mine:'+r.key)];
+  A.step=d=>{ const l=list(), i=l.indexOf(A.current); return A.load(l[i<0?(d>0?0:l.length-1):(i+d+l.length)%l.length]); };
+  const pick=a=>a[Math.random()*a.length|0], rnd=(a,b)=>a+Math.random()*(b-a);
+  A.shuffle=()=>{
+    const base=structuredClone(pick(REELS)), names=PICTURES(), n=pick([2,2,2,3]), got=[];
+    while(got.length<n){ const s=pick(names); if(!got.includes(s)) got.push(s); }
+    base.layers=got.map((scene,i)=>({scene,seed:rnd(0,400),blend:i?pick([0,0,0,1,2,4,5]):0,
+      p:{level:i?rnd(.25,.7):1,speed:rnd(.5,1.2),size:Math.exp(rnd(-.1,.7)),hue:i?rnd(-60,60):0,a:rnd(.3,.75),b:rnd(.2,.8),c:rnd(.2,.8),
+        mir:Math.random()<.35?1+(Math.random()*8|0):0,seg:pick([3,4,5,6,8,10])},
+      m:{c:{s:'m2',d:rnd(.1,.4)},size:{s:'m1',d:rnd(.03,.15)},...(Math.random()<.5?{mang:{s:'m1',d:rnd(-.3,.3)}}:{x:{s:'m2',d:rnd(-.15,.15)}})}}));
+    const st=base.fx.find(f=>f.id==='stock'); st.p={...st.p,type:1+(Math.random()*8|0),amt:rnd(.5,.9)};
+    for(const [id,ch] of [['echo',.25],['disp',.5],['warp',.2],['leak',.3]]){ const f=base.fx.find(f=>f.id===id); f.on=Math.random()<ch; if(f.on) f.p={}; }
+    base.name=got.slice(0,2).map((s,i)=>i?SCENES[s].name.toLowerCase():SCENES[s].name).join(' over '); base.note='Shuffled. Save it if you like it.';
+    return use(base,'shuffle');
+  };
+  A.save=name=>{ const p=pack(A.patch); p.name=(name||p.name).slice(0,60); p.note=name&&name!==A.patch.name?'Your reel':p.note;
+    const key=Date.now().toString(36); A.mine.push({key,name:p.name,patch:structuredClone(p)}); A.patch.name=p.name; A.patch.note=p.note; A.current='mine:'+key; UI.title(p);
+    A.commit(); jobs.push(['mine:'+key]); UI.draw(); UI.say(persist()?`Saved ${p.name}`:'Saved until you close this page. This browser is not keeping data.'); };
+  A.forget=key=>{ const i=A.mine.findIndex(r=>r.key===key); if(i<0) return; const [r]=A.mine.splice(i,1); persist(); UI.draw(); UI.say(`Deleted ${r.name}`); };
+  A.copy=()=>{ const t=JSON.stringify(pack(A.patch),(k,v)=>typeof v==='number'?+v.toFixed(4):v); (navigator.clipboard?.writeText(t)??Promise.reject()).then(()=>UI.say('Settings copied'),()=>{ $('load-code').value=t; $('load-code').select(); UI.say('Copy the selected text'); }); };
+  A.paste=t=>{ let o; try{ o=JSON.parse(t); }catch{} if(!Array.isArray(o?.layers)) return UI.say('That text is not a Grains reel'); use(o,'pasted'); };
+
+  // ---- live music
+  A.heard=t=>{ if(t) UI.say(t); $('music').textContent=Ear.on?'Listening':'Music'; UI.draw(); };
+  A.listen=async(kind,id)=>{ const no=await Ear.start(kind,id); A.heard(no||(Ear.on?`Listening to ${Ear.label}`:'')); };
+  A.deaf=()=>{ Ear.stop(); A.heard('Stopped listening'); };
+
+  // ---- tempo
+  let taps=[];
+  A.tap=()=>{ const n=performance.now(); if(taps.length&&n-taps.at(-1)>2200) taps=[]; taps.push(n); taps=taps.slice(-8);
+    A.patch.movers.forEach((m,i)=>{ if(m.sync) phases[i]=Math.round(phases[i]*m.beats)/m.beats; });
+    if(taps.length>1){ A.set.bpm=clamp(60000*(taps.length-1)/(taps.at(-1)-taps[0]),30,300); const b=$('bpm'); if(b) b.value=A.set.bpm.toFixed(1); persist(); UI.say(`${A.set.bpm.toFixed(1)} beats a minute`); } else UI.say('Keep tapping'); };
+
+  // ---- picture size
+  let engine=null, scale=1;
+  const cv=$('screen');
+  A.resize=()=>{
+    if(!engine) return; if(Cut.on) return Cut.resize();
+    const w=cv.clientWidth, h=cv.clientHeight, d=Math.min(2,devicePixelRatio||1); if(!w||!h) return;
+    const H=Math.round(Math.min(h*d,A.set.detail||Math.max(400,Math.min(810,h*d)*scale))), W=Math.round(H*w/h);
+    if(engine.size(W,H)||cv.width!==W){ cv.width=W; cv.height=H; } dirty=true;
+  };
+  // ---- small pictures, one at a time when idle
+  const jobs=[]; let jobAt=0, later=[];     // later: shaders to prepare in the background, a few at a time so the film never waits
+  const prepare=()=>{ later=engine.allKeys().filter(k=>!engine.asked([k])); };
+  const stillEnv=()=>({t:7.3,frame:11,src:{},move:0,age:.8,phase:l=>l.seed+8});
+  function doJob(now){
+    if(later.length&&engine.busy()<4) engine.want(later.shift());
+    if(!jobs.length||now<jobAt||fade>0) return; jobAt=now+90;
+    const [k]=jobs[0], scene=k.startsWith('scene:')&&k.slice(6), fx=k.startsWith('fx:')&&k.slice(3);
+    const raw=fx?FX_SAMPLE(fx):scene?{layers:[{scene,seed:40}],fx:['hal','grain'].map(id=>({id,on:true,p:{glow:.7,amt:.3}}))}:find(k);
+    if(!raw) return void jobs.shift();
+    const p=cleanPatch(raw), need=engine.keysFor(p); if(!engine.asked(need)||!engine.all(need)){ jobs.push(jobs.shift()); return; }
+    jobs.shift(); const url=engine.still(p,stillEnv(),240,135,fx==='echo'?14:0); if(fx) UI.fxStills[fx]=url; else if(scene) UI.sceneStills[scene]=url; else UI.stills[k]=url;
+    const id=k.startsWith('reel:')?'reel-'+k.slice(5):null, slot=id&&$(id)?.querySelector('i');
+    if(slot){ const im=new Image(); im.alt=''; im.src=url; slot.replaceWith(im); } else if(!jobs.length&&!$('panel').contains(document.activeElement)) UI.draw();
+  }
+
+  // ---- clock
+  let prev=0, due=0, slow=0, seen=0;
+  function tick(now){
+    requestAnimationFrame(tick);
+    if(!engine||engine.gl.isContextLost()||!A.patch) return;
+    if(Cut.on){ Cut.tick(now); if(!Cut.playing&&!Cut.busy) doJob(now); return; }
+    const gap=1000/A.set.fps; if(now<due-2) return;
+    due=Math.max(due+gap,now-gap); if(due<now) due=now+gap*.5;
+    const real=(now-prev)/1000, dt=Math.min(.12,Math.max(0,real)); prev=now;
+    if(!A.paused){
+      if(real<.5&&!A.set.detail){ seen++; slow+=(real*1000-slow)*.06; if(seen>70&&slow>gap*1.4&&scale>.42){ scale*=.82; seen=0; slow=gap; A.resize(); } }
+      env.t+=dt*Math.min(1.5,.4+.6*A.set.pace); env.frame=(env.frame+1)%100000;
+      A.patch.movers.forEach((m,i)=>phases[i]+=dt/(m.sync?m.beats*60/A.set.bpm:m.secs));
+      for(const k in SOURCES) src[k]=SOURCES[k].get();
+      Ear.tick(dt,A.set.smooth,A.set.sens); engine.listen(Ear.data);
+      const push=1+env.react*(.9*(src.level||0)+.5*(src.hit||0));   // music hurries the film along
+      for(const f of A.patch.fx){ const s=EFFECTS[f.id].params.find(s=>s.k==='speed'); if(s) fxClock.set(f.id,env.clock(f)+dt*live(f,s,src,env)); }
+      for(const l of A.patch.layers){ const s=LAYER_PARAMS.find(s=>s.k==='speed'); layerPhase.set(l.id,(layerPhase.get(l.id)??l.seed)+dt*live(l,s,src,env)*A.set.pace*push); }
+      if(A.set.cycle&&now-lastChange>A.set.cycle*60000){ lastChange=now; A.step(1); }
+    }
+    if(A.paused&&!dirty&&fade<=0){ doJob(now); return; }
+    dirty=false;
+    if(fade>0) fade=calm?0:Math.max(0,fade-dt/2.6);
+    engine.frame(A.patch,env,2**(A.set.light+.15*env.react*(src.hit||0))*1.1,fade*fade*(3-2*fade));
+    if(A.paused&&!engine.all(engine.keysFor(A.patch))) dirty=true;
+    UI.tickNow(); doJob(now);
+  }
+  A.pause=(v=!A.paused)=>{ A.paused=v; $('play').textContent=v?'Play':'Pause'; dirty=true; };
+  A.full=()=>{ const no=()=>UI.say('Full screen is not available here'); if(document.fullscreenElement) document.exitFullscreen(); else (document.documentElement.requestFullscreen?.()??Promise.reject()).catch(no); };
+
+  // ---- hands
+  let idleT; const wake=()=>{ document.body.classList.remove('idle'); clearTimeout(idleT); idleT=setTimeout(()=>{ if(!Cut.on&&!A.paused&&$('panel').hidden) document.body.classList.add('idle'); },4500); };
+  function hands(){
+    $('prev').onclick=()=>A.step(-1); $('next').onclick=()=>A.step(1); $('play').onclick=()=>A.pause(); $('shuffle').onclick=()=>A.shuffle(); $('full').onclick=()=>A.full(); $('music').onclick=()=>UI.music(); $('timeline').onclick=()=>Cut.open();
+    cv.ondblclick=()=>{ if(!Cut.on) A.full(); };
+    ['pointermove','pointerdown','keydown','focusin'].forEach(e=>addEventListener(e,wake,{passive:true}));
+    addEventListener('keydown',e=>{
+      const t=e.target, typing=t.matches?.('input:not([type=range]),textarea');
+      if(Cut.on) return Timeline.key(e,typing);
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!typing){ e.preventDefault(); return A.undo(); }
+      if(typing||e.ctrlKey||e.metaKey||e.altKey) return;
+      if(e.key===' '&&t.tagName!=='BUTTON'){ e.preventDefault(); return A.pause(); }
+      if(t.type==='range'&&e.key.startsWith('Arrow')) return;
+      const k={arrowleft:()=>A.step(-1),arrowright:()=>A.step(1),s:A.shuffle,f:A.full,c:()=>UI.toggle(),h:()=>UI.toggle(),t:A.tap,m:()=>UI.music()}[e.key.toLowerCase()];
+      if(k&&!(e.repeat&&e.key.length===1)){ e.preventDefault(); k(); }
+    });
+    addEventListener('resize',()=>A.resize()); new ResizeObserver(()=>A.resize()).observe(cv);
+    document.addEventListener('visibilitychange',()=>{ prev=performance.now(); seen=0; });
+    cv.addEventListener('webglcontextlost',e=>e.preventDefault());
+    cv.addEventListener('webglcontextrestored',()=>{ if(Cut.film) Cut.lost(); engine.init(); engine.listen(Ear.data); A.resize(); prepare(); });
+    wake();
+  }
+
+  A.start=(hot={})=>{
+    const s=hot.set?hot:store.get();
+    for(const k in DEF) if(typeof s.set?.[k]==='number'&&isFinite(s.set[k])) A.set[k]=s.set[k];
+    if(![12,18,24,30,60].includes(A.set.fps)) A.set.fps=24; A.set.bpm=clamp(A.set.bpm,30,300);
+    A.mine=(Array.isArray(s.mine)?s.mine:[]).filter(r=>r&&r.key&&r.patch).map(r=>({key:String(r.key),name:String(r.name||'Untitled reel').slice(0,60),patch:r.patch}));
+    UI.init(); Timeline.init(); hands();
+    try{ engine=A.engine=new Engine(cv); }catch{ $('reelNote').textContent='This browser has no WebGL 2, which the film needs. Try a current Chrome, Edge, Firefox or Safari.'; $('bar').querySelector('nav').hidden=true; return; }
+    for(let i=0;i<70;i++) Ear.tick(1/24,.5,1); engine.listen(Ear.data);
+    A.resize();
+    const cur=typeof s.current==='string'?s.current:'reel:0';
+    use(s.patch||REELS[0],cur).then(()=>{
+      prepare();
+      jobs.push(...REELS.map((_,i)=>['reel:'+i]),...Object.keys(EFFECTS).map(k=>['fx:'+k]),...PICTURES().map(k=>['scene:'+k]),...A.mine.map(r=>['mine:'+r.key]));
+    });
+    if(calm){ A.pause(true); UI.say('Paused, because this device asks for less motion'); }
+    if(hot.ui) UI.state=hot.ui;
+    requestAnimationFrame(tick);
+  };
+  return A;
+})();
+{
+  const hot=window.claude?.hot;
+  hot?.snapshot?.(()=>({set:App.set,mine:App.mine,current:App.current,patch:App.patch,ui:UI.state}));
+  if(hot?.ready) hot.ready(d=>App.start(d||{})); else App.start(hot?.data||{});
+}
