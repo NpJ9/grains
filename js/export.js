@@ -13,13 +13,13 @@ const Export = (() => {
 
   // ---- where files go: straight to disk where the browser allows, otherwise handed over when finished
   const outside=window.self===window.top;
-  async function place(name,desc,type,ext){ if(!outside||!window.showSaveFilePicker) return null; return showSaveFilePicker({suggestedName:name,types:[{description:desc,accept:{[type]:[ext]}}]}); }
+  async function place(name,desc,type,ext){ if(Desktop) return Desktop.place(name,desc,ext); if(!outside||!window.showSaveFilePicker) return null; return showSaveFilePicker({suggestedName:name,types:[{description:desc,accept:{[type]:[ext]}}]}); }
   async function hand(name,blob){            // must follow a press
     if(!outside&&window.claude?.use){ const d=await window.claude.use('downloads'); if(!d) throw new Error('This page cannot save files here'); await d.save({filename:name,data:blob}); return; }
     const a=el('a',{href:URL.createObjectURL(blob),download:name}); document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   }
   async function keep(){                     // the film itself, with its files inside
-    const blob=Cut.bundle();
+    if(Desktop) return Desktop.save(); const blob=Cut.bundle();
     try{ if(!outside){ await hand(fileName('.json'),new Blob([JSON.stringify(Cut.film)])); return UI.say('Saved the film. Your own files are not inside it, so keep those too.'); }
       const h=await place(fileName('.grains'),'Grains film','application/octet-stream','.grains'); if(h){ const w=await h.createWritable(); await blob.stream().pipeTo(w); } else await hand(fileName('.grains'),blob); UI.say(`Saved ${Cut.film.name}, ${mb(blob.size)}`);
     }catch(e){ if(e.name!=='AbortError'&&e.code!=='declined') UI.say('The film could not be saved there'); }
@@ -29,19 +29,19 @@ const Export = (() => {
     if(run||Cut.busy) return; const film=Cut.film, [a,b]=range(), [w,h]=size(), fps=film.fps, sb=60/film.bpm; if(b-a<.01) return UI.say('Put something on the timeline first');
     if(!window.VideoEncoder) return UI.say('This browser cannot write video. Chrome or Edge can.');
     let handle=null; try{ handle=await place(fileName('.mp4'),'Video','video/mp4','.mp4'); }catch(e){ if(e.name==='AbortError') return; }
-    Cut.play(false); done=null; const me=run={stop:false,at:0,note:'Getting ready',t0:0}; Cut.busy=true; $('dock').inert=true; UI.go('export');
+    Cut.play(false); done=null; const me=run={stop:false,at:0,note:'Getting ready',t0:0}; Cut.busy=true; Desktop?.busy(true); $('dock').inert=true; UI.go('export');
     const eng=App.engine, cv=$('screen'), css=cv.getAttribute('style'); let out=null, lock=null, file=null, failed='';
     const breathe=()=>new Promise(r=>{ const c=new MessageChannel(); c.port1.onmessage=()=>r(); c.port2.postMessage(0); });
     const check=()=>{ if(me.stop) throw new Error('stopped'); if(eng.gl.isContextLost()) throw new Error('The graphics card stopped responding. Try a smaller size.'); };
     try{
       lock=await navigator.wakeLock?.request('screen').catch(()=>null); await lib(); const M=Mediabunny;
       while(!eng.all(Cut.keysOf())){ check(); await new Promise(r=>setTimeout(r,40)); }
-      const br=rate(); let codec=null; for(const c of ['avc','hevc','vp9','av1']) if(await M.canEncodeVideo(c,{width:w,height:h,bitrate:br,frameRate:fps})){ codec=c; break; } if(!codec) throw new Error('This browser cannot write a video that size. Try a smaller one.');
-      const mix=await Sound.mix(film,a*sb,b*sb); let voice=null; if(mix) for(const c of ['aac','opus']) if(await M.canEncodeAudio(c,{numberOfChannels:2,sampleRate:48000,bitrate:256000})){ voice=c; break; }
-      if(mix&&!voice) throw new Error('This browser cannot write sound into a video');
+      const br=rate(); let codec=null; for(const c of ['avc','hevc','vp9','av1']) if(await M.canEncodeVideo(c,{width:w,height:h,bitrate:br,frameRate:fps})){ codec=c; break; } if(!codec) throw new Error('A video that size cannot be made here. Try a smaller one.');
+      const mix=await Sound.mix(film,a*sb,b*sb); let voice=null; if(mix) for(const [codec,bitrate] of [['aac',256000],['aac',192000],['opus',256000]]) if(await M.canEncodeAudio(codec,{numberOfChannels:2,sampleRate:48000,bitrate})){ voice={codec,bitrate}; break; }     // Chrome stops at 192; many editors will not take Opus
+      if(mix&&!voice) throw new Error('Sound cannot be put into a video here');
       if(handle) file=await handle.createWritable();
       out=new M.Output({format:new M.Mp4OutputFormat(file?{fastStart:false}:{}),target:file?new M.StreamTarget(file,{chunked:true}):new M.BufferTarget()});
-      const vid=new M.CanvasSource(cv,{codec,bitrate:br,keyFrameInterval:2,latencyMode:'quality'}), aud=mix?new M.AudioBufferSource({codec:voice,bitrate:256000}):null;
+      const vid=new M.CanvasSource(cv,{codec,bitrate:br,keyFrameInterval:2,latencyMode:'quality'}), aud=mix?new M.AudioBufferSource(voice):null;
       out.addVideoTrack(vid,{frameRate:fps}); if(aud) out.addAudioTrack(aud); await out.start();
       eng.size(w,h); cv.width=w; cv.height=h; eng.forget();
       const first=Math.round(a*sb*fps), total=Math.max(1,Math.round((b-a)*sb*fps)), lead=Cut.echoing(a)||a>0?Math.min(first,fps):0; let sent=0;
@@ -54,23 +54,23 @@ const Export = (() => {
         me.at=(i+1)/total; if(performance.now()-(me.shown||0)>250){ me.shown=performance.now(); show(); } await breathe();
       }
       me.note='Finishing the file'; show(); await out.finalize();
-      const took=(performance.now()-me.t0)/1000; done={name:handle?.name||fileName('.mp4'),took};
+      const took=(performance.now()-me.t0)/1000; done={handle,name:handle?.name||fileName('.mp4'),took};
       if(!handle){ done.blob=new Blob([out.target.buffer],{type:'video/mp4'}); done.size=done.blob.size; } else done.size=(await handle.getFile()).size;
-    }catch(e){ failed=me.stop?'Export stopped':e.message||'The export did not work'; if(!me.stop) console.warn(e); try{ await out?.cancel(); }catch{} try{ await file?.abort(); }catch{} }
-    lock?.release?.().catch(()=>{}); if(css) cv.setAttribute('style',css); run=null; $('dock').inert=false; Cut.resetSlots(); Cut.busy=false; UI.go('export'); UI.say(failed||'Your video is ready');
+    }catch(e){ failed=me.stop?'Export stopped':e.message||'The export did not work'; if(!me.stop) console.warn(e); await handle?.discard?.(); try{ await out?.cancel(); }catch{} try{ await file?.abort(); }catch{} }
+    lock?.release?.().catch(()=>{}); if(css) cv.setAttribute('style',css); run=null; Desktop?.busy(false); $('dock').inert=false; Cut.resetSlots(); Cut.busy=false; UI.go('export'); UI.say(failed||'Your video is ready');
     if(done?.blob&&outside) hand(done.name,done.blob);
   }
   function show(){ const m=run, bar=$('x-bar'); if(!m||!bar) return; bar.style.transform=`scaleX(${m.at})`; const s=(performance.now()-m.t0)/1000; $('x-note').textContent=m.note||(m.at>0&&s>3?`${Math.floor(m.at*100)}%, about ${words(s/m.at*(1-m.at))} left`:`${Math.floor(m.at*100)}%`); }
 
   UI.views.export=()=>{
     const f=Cut.film, [a,b]=range(), secs=(b-a)*60/f.bpm, [w,h]=size(), hasPart=f.loop.b>f.loop.a, opt=(label,k,opts)=>el('div',{class:'pick'},el('span',{},label),chips(label,opts,pick[k],v=>{ pick[k]=v; UI.draw(); },'x-'+k));
-    if(run){ queueMicrotask(show); return [el('h2',{},'Making your video'),el('p',{id:'x-note',role:'status'}),el('div',{class:'progress'},el('i',{id:'x-bar'})),el('p',{class:'hint'},'Every frame is drawn in full, so this can take longer than the film. Keep this tab open.'),el('div',{class:'acts'},el('button',{class:'btn',id:'x-stop',onclick:()=>{ if(run) run.stop=true; }},'Stop'))]; }
+    if(run){ queueMicrotask(show); return [el('h2',{},'Making your video'),el('p',{id:'x-note',role:'status'}),el('div',{class:'progress'},el('i',{id:'x-bar'})),el('p',{class:'hint'},'Every frame is drawn in full, so this can take longer than the film. '+(Desktop?'You can use other programs meanwhile.':'Keep this tab open.')),el('div',{class:'acts'},el('button',{class:'btn',id:'x-stop',onclick:()=>{ if(run) run.stop=true; }},'Stop'))]; }
     return [el('h2',{},'Export a video'),opt('Size','size',SIZES),opt('Quality','q',QUAL),hasPart?opt('How much','part',[[0,'Whole film'],[1,'Loop only']]):null,
-      el('p',{class:'hint',style:'margin-top:12px'},b-a<.01?'There is nothing on the timeline yet.':`${w} by ${h}, ${f.fps} frames a second, ${Timeline.clock(b-a)} long, about ${mb(secs*(rate()+(Sound.heard(f)?256000:0))/8)}. An MP4 for YouTube, Instagram or any editor.`),
+      el('p',{class:'hint',style:'margin-top:12px'},b-a<.01?'There is nothing on the timeline yet.':`${w} by ${h}, ${f.fps} frames a second, ${Timeline.clock(b-a)} long, about ${mb(secs*(rate()+(Sound.heard(f)?192000:0))/8)}. An MP4 for YouTube, Instagram or any editor.`),
       el('div',{class:'acts'},el('button',{class:'btn main',id:'x-go',disabled:b-a<.01,onclick:start},'Export video')),
-      done?el('div',{style:'margin-top:22px'},el('p',{},`${done.name}, ${mb(done.size)}`),el('p',{class:'hint'},`Finished in ${words(done.took)}.`),done.blob?el('button',{class:'btn',id:'x-save',onclick:()=>hand(done.name,done.blob).catch(e=>e.code==='declined'||UI.say('The video could not be saved here'))},outside?'Save it again':'Save the video'):null):null,
+      done?el('div',{style:'margin-top:22px'},el('p',{},`${done.name}, ${mb(done.size)}`),el('p',{class:'hint'},`Finished in ${words(done.took)}.`),done.blob?el('button',{class:'btn',id:'x-save',onclick:()=>hand(done.name,done.blob).catch(e=>e.code==='declined'||UI.say('The video could not be saved here'))},outside?'Save it again':'Save the video'):done.handle?.token?el('button',{class:'btn',id:'x-show',onclick:()=>Desktop.reveal(done.handle)},'Show in folder'):null):null,
       el('p',{class:'hint',style:'margin-top:22px'},'The shape and frame rate are set under Film.')];
   };
-  addEventListener('beforeunload',e=>{ if(run) e.preventDefault(); });
+  addEventListener('beforeunload',e=>{ if(run&&!Desktop) e.preventDefault(); });
   return {start,keep,pick,get running(){return !!run;},get done(){return done;}};
 })();

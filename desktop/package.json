@@ -1,0 +1,24 @@
+{
+  "name": "grains",
+  "productName": "Grains",
+  "version": "1.0.0",
+  "description": "Slow vintage film visuals that follow music, with a timeline for making videos",
+  "author": "NpJ9",
+  "private": true,
+  "main": "main.js",
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.npj9.grains",
+    "files": ["main.js", "preload.js", "icon.ico", "web/**"],
+    "directories": { "output": "../out" },
+    "electronLanguages": ["en-GB", "en-US"],
+    "fileAssociations": [{ "ext": "grains", "name": "Grains film", "description": "Grains film", "icon": "icon.ico" }],
+    "electronFuses": { "runAsNode": false, "enableNodeOptionsEnvironmentVariable": false, "enableNodeCliInspectArguments": false, "onlyLoadAppFromAsar": true },
+    "win": { "target": "nsis", "icon": "icon.ico" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Grains-Setup-${version}.${ext}", "deleteAppDataOnUninstall": false },
+    "publish": null
+  }
+}

@@ -109,7 +109,7 @@ const UI = (() => {
         el('h2',{},'Reels'),chips('Which reels',GROUPS,group,v=>{ group=v; draw(); },'reels'),
         group==='mine'?null:el('div',{class:'pics',style:'margin-top:8px'},reelPics(r=>group==='all'||(r.group||'space')===group)),
         el('h2',{},'Your reels'),
-        mine.length?el('div',{class:'pics',style:'margin-bottom:12px'},mine):el('p',{class:'hint'},'Change anything, then save it here. Saved reels stay in this browser.'),
+        mine.length?el('div',{class:'pics',style:'margin-bottom:12px'},mine):el('p',{class:'hint'},'Change anything, then save it here. '+(Desktop?'Saved reels stay in the app.':'Saved reels stay in this browser.')),
         el('form',{class:'acts',onsubmit:e=>{ e.preventDefault(); App.save(name.value.trim()); }},name,el('button',{class:'btn',id:'save'},'Save')),
         el('form',{class:'acts',onsubmit:e=>{ e.preventDefault(); App.paste(code.value); }},code,el('button',{class:'btn',id:'paste'},'Load')),
         el('div',{class:'acts'},el('button',{class:'btn',id:'copy',onclick:()=>App.copy()},'Copy settings'),el('button',{class:'btn',id:'undo',disabled:!App.canUndo(),onclick:()=>App.undo()},'Undo')),
@@ -191,7 +191,7 @@ const UI = (() => {
       Ear.can.input()?el('button',{class:'btn',id:'ear-input','aria-pressed':String(Ear.kind==='input'),onclick:()=>App.listen('input')},'Microphone or interface'):null,
       Ear.can.system()?el('button',{class:'btn',id:'ear-system','aria-pressed':String(Ear.kind==='system'),onclick:()=>App.listen('system')},'This computer'):null,
       on?el('button',{class:'btn',id:'ear-stop',onclick:()=>App.deaf()},'Stop'):null));
-    if(!on) parts.push(el('p',{class:'hint'},Ear.can.system()?'This computer: choose Entire screen, then switch on system audio in the browser\'s window. Sound sent through an ASIO driver may skip Windows, so use an interface input for that.':'To follow the sound playing inside your computer, open the copy in your Grains folder.'));
+    if(!on) parts.push(el('p',{class:'hint'},Desktop?'This computer follows whatever Windows is playing. Sound sent through an ASIO driver may skip Windows, so use an interface input for that.':Ear.can.system()?'This computer: choose Entire screen, then switch on system audio in the browser\'s window. Sound sent through an ASIO driver may skip Windows, so use an interface input for that.':'To follow the sound playing inside your computer, open the copy in your Grains folder.'));
     if(on&&Ear.kind==='input'){ const box=el('div'); parts.push(box); Ear.inputs().then(l=>{ if(l.length>1) box.append(el('div',{class:'pick'},el('span',{},'Input'),chips('Input',l,Ear.device,v=>App.listen('input',v),'ear-dev'))); }); }
     parts.push(el('div',{class:'meters'},Object.entries(Ear.names).map(([k,n])=>{ const b=el('i'); ticks.push(()=>{ b.style.transform=`scaleX(${Ear.v[k].toFixed(3)})`; }); return el('div',{class:'meter'},el('span',{},n),el('div',{},b)); })),
       setting(S('react','Reaction',0,2,1)),setting(S('smooth','Smoothness',0,1,.45)),setting(S('sens','Sensitivity',.25,8,1,{log:1})),

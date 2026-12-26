@@ -54,7 +54,7 @@ const Cut = (() => {
       s.wait=new Promise(r=>{ e.onloadeddata=()=>r(true); e.onerror=()=>r(false); }); e.onseeked=()=>{ if(!playing) dirty=true; }; s.wait.then(()=>dirty=true); }
     return s;
   }
-  function freeSlot(k){ const s=slots.get(k); if(!s) return; slots.delete(k); if(s.el){ s.el.onseeked=null; s.el.pause(); s.el.removeAttribute('src'); s.el.load(); } if(s.tex) engine.gl.deleteTexture(s.tex); }
+  function freeSlot(k){ const s=slots.get(k); if(!s) return; slots.delete(k); s.exact?.close(); if(s.el){ s.el.onseeked=null; s.el.pause(); s.el.removeAttribute('src'); s.el.load(); } if(s.tex) engine.gl.deleteTexture(s.tex); }
   const owns=c=>c.patch.layers.filter(l=>l.on&&SCENES[l.scene].own);
   const active=beat=>lit(film).flatMap(t=>t.clips.filter(c=>!c.off&&beat>=c.start&&beat<c.start+c.len));
   const want=(s,c,l,beat)=>{ const d=s.el.duration||1, t=envFor(c,null,beat).phase(l); return clamp(((t%d)+d)%d,0,Math.max(0,d-.02)); };
@@ -72,10 +72,23 @@ const Cut = (() => {
         take(s); } }
     for(const [k,s] of slots) if(performance.now()-s.seen>12000) freeSlot(k); else if(s.el&&!playing&&!s.el.paused) s.el.pause();
   }
+  // While exporting, videos are decoded here one picture at a time. A <video> can say it has moved before the new picture is there, more so on a busy computer.
+  async function reader(s,blob){
+    const M=window.Mediabunny; let input; try{ input=new M.Input({formats:M.ALL_FORMATS,source:new M.BlobSource(blob)}); const v=await input.getPrimaryVideoTrack(); if(!v||!await v.canDecode()) throw 0; const sink=new M.VideoSampleSink(v); let it=null, cur=null, next=null, c=null;
+      const shut=async()=>{ cur?.close(); next?.close(); cur=next=null; const i=it; it=null; await i?.return(); };
+      const step=async()=>{ cur?.close(); cur=next; next=(await it.next()).value||null; };
+      s.exact={close:()=>{ shut().finally(()=>input.dispose?.()); }, async at(t){
+        if(!cur||t<cur.timestamp-1e-6||t>cur.timestamp+2){ await shut(); it=sink.samples(Math.max(t,await v.getFirstTimestamp())); await step(); await step(); }     // a jump, a loop, or the start
+        let moved=s.at!==cur?.timestamp||!s.tex; while(next&&next.timestamp<=t){ await step(); moved=true; }
+        if(!cur||!moved) return; const w=cur.displayWidth, h=cur.displayHeight; s.at=cur.timestamp;
+        if(cur.rotation){ c??=document.createElement('canvas'); c.width=w; c.height=h; cur.draw(c.getContext('2d'),0,0,w,h); engine.upload(s,c,w,h); } else { const p=cur.toVideoFrame(); engine.upload(s,p,w,h); p.close(); } }};
+    }catch{ s.exact=null; input?.dispose?.(); }
+  }
   async function exactMedia(beat){           // while exporting: wait for precisely the right frame of each video
     const jobs=[];
     for(const c of active(beat)) for(const l of owns(c)){ const s=slot(c,l); if(!s) continue;
       jobs.push((async()=>{ if(s.wait) await s.wait; if(!s.el||s.el.readyState<1) return; const e=s.el; e.pause(); const w=want(s,c,l,beat)+.001;
+        if(s.exact===undefined) await reader(s,files.get(l.file).blob); if(s.exact) return s.exact.at(w);
         if(Math.abs(e.currentTime-w)>.0005||e.seeking) await new Promise(r=>{ const t=setTimeout(done,5000); function done(){ clearTimeout(t); e.removeEventListener('seeked',done); r(); } e.addEventListener('seeked',done); e.currentTime=w; });
         take(s); })()); }
     await Promise.all(jobs);
@@ -206,21 +219,23 @@ const Cut = (() => {
     files.set(id,f); return true;
   }
   const hear=async(info,blob)=>{ try{ const an=await Sound.load(info.id,blob,p=>UI.say(`Listening to ${info.name}, ${Math.round(p*100)}%`)); if(info.kind==='sound') info.dur=an.buf.duration; return true; }catch{ return false; } };
-  async function addFiles(list,where){
+  let loading=0;                             // how many times over files are being brought in; a film saved now would lack them
+  const load=f=>async(...a)=>{ loading++; try{ return await f(...a); }finally{ loading--; } };
+  const addFiles=load(async(list,where)=>{
     let start=where?.start;
-    for(const file of list){ const kind=kindOf(file); if(!kind){ UI.say(`${file.name} is not a film, picture or sound this browser knows`); continue; }
+    for(const file of list){ const kind=kindOf(file); if(!kind){ UI.say(`${file.name} is not a film, picture or sound Grains can open`); continue; }
       UI.say(`Opening ${file.name}`);
       const old=film.files.find(f=>f.name===file.name&&f.kind===kind&&(f.gone||files.get(f.id)?.blob.size===file.size)), info=old||{id:uid(),name:file.name.slice(0,120),kind,dur:0,w:0,h:0};
-      if(kind==='sound'||where?.sound){ if(!Sound.has(info.id)&&!await hear(info,file)){ UI.say(`This browser cannot open the sound in ${file.name}`); continue; } if(kind==='sound') files.set(info.id,{blob:file,poster:Timeline.wavePic(info.id)}); }
-      if(kind!=='sound'&&!files.has(info.id)&&!await look(info.id,info,file)){ UI.say(`This browser cannot open ${file.name}. Try an MP4 made with H.264.`); continue; }
+      if(kind==='sound'||where?.sound){ if(!Sound.has(info.id)&&!await hear(info,file)){ UI.say(`The sound in ${file.name} could not be opened`); continue; } if(kind==='sound') files.set(info.id,{blob:file,poster:Timeline.wavePic(info.id)}); }
+      if(kind!=='sound'&&!files.has(info.id)&&!await look(info.id,info,file)){ UI.say(`${file.name} could not be opened. Try an MP4 made with H.264.`); continue; }
       const back_=info.gone; delete info.gone; if(!old) film.files.push(info);
       const kept=await Vault.put('files',info.id,file);
       if(back_){ [...slots.keys()].forEach(freeSlot); pics.clear(); commit(); UI.draw(); UI.say(`Found ${file.name} again`); continue; }
       const c=add({file:info.id},where?{...where,start}:{}); if(c&&start!==undefined) start=c.start+c.len;
       UI.say(kept?`Added ${file.name}`:`Added ${file.name}, but only until you close this page. There is no room to keep a copy.`); }
     UI.draw();
-  }
-  async function fetchFiles(){               // after opening a film: bring its files back
+  });
+  const fetchFiles=load(async()=>{           // after opening a film: bring its files back
     const used=new Set(film.sound.clips.map(c=>c.file)); let gone=0;
     for(const info of film.files){ if(files.has(info.id)&&(!used.has(info.id)||Sound.has(info.id))) continue;
       const blob=files.get(info.id)?.blob||await Vault.get('files',info.id);
@@ -228,7 +243,7 @@ const Cut = (() => {
       if(!ok){ info.gone=true; gone++; } }
     for(const info of film.files) if(info.kind==='sound'&&Sound.has(info.id)&&files.has(info.id)) files.get(info.id).poster=Timeline.wavePic(info.id);
     pics.clear(); sense(); Timeline.draw(); UI.draw(); if(gone) UI.say(`${gone===1?'One file is':gone+' files are'} missing. Drop ${gone===1?'it':'them'} in again to bring ${gone===1?'it':'them'} back.`);
-  }
+  });
 
   // ---- a film as one file: a line of text, then the length of the description, the description, and the files
   const MAGIC='GRAINSFILM1\n';
@@ -236,12 +251,13 @@ const Cut = (() => {
     return new Blob([MAGIC,new Uint32Array([head.length]),head,...inside.map(f=>files.get(f.id).blob)],{type:'application/octet-stream'}); }
   async function unbundle(blob){
     let film_, inside, at; try{
-      if(await blob.slice(0,1).text()==='{'){ film_=JSON.parse(await blob.text()); if(!Array.isArray(film_.tracks)) throw 0; await swap(film_); return; }   // settings only, saved by the online copy
-      if(await blob.slice(0,MAGIC.length).text()!==MAGIC) throw 0; at=MAGIC.length; const n=new Uint32Array(await blob.slice(at,at+4).arrayBuffer())[0]; at+=4; ({film:film_,inside}=JSON.parse(await blob.slice(at,at+n).text())); at+=n; }catch{ return UI.say('That is not a Grains film'); }
+      if(await blob.slice(0,1).text()==='{'){ film_=JSON.parse(await blob.text()); if(!Array.isArray(film_.tracks)) throw 0; return await swap(film_); }   // settings only, saved by the online copy
+      if(await blob.slice(0,MAGIC.length).text()!==MAGIC) throw 0; at=MAGIC.length; const n=new Uint32Array(await blob.slice(at,at+4).arrayBuffer())[0]; at+=4; ({film:film_,inside}=JSON.parse(await blob.slice(at,at+n).text())); at+=n; }catch{ return UI.say('That is not a Grains film'),''; }
     for(const f of Array.isArray(inside)?inside:[]){ if(!isId(f.id)) continue; const b=blob.slice(at,at+f.size,f.type); at+=f.size; if(!files.has(f.id)) await Vault.put('files',f.id,b); }
-    await swap(film_); UI.say(`Opened ${film.name}`);
+    const s=await swap(film_); UI.say(`Opened ${film.name}`); return s;
   }
-  async function swap(x){ play(false); [...slots.keys()].forEach(freeSlot); film=cleanFilm(x); sel={kind:'film'}; T=mark=0; Area.clear(); sense(); commit(); resize(); UI.draw(); await fetchFiles(); }
+  // Replaces the film. Resolves to the film as it was opened, once its files are in.
+  async function swap(x){ play(false); [...slots.keys()].forEach(freeSlot); film=cleanFilm(x); sel={kind:'film'}; T=mark=0; Area.clear(); sense(); commit(); resize(); UI.draw(); const s=last; await fetchFiles(); return s; }
   const blank=()=>({bpm:App.set.bpm,tracks:[{name:'Track 2',blend:1},{name:'Track 1',blend:0}]});
 
   // ---- coming and going
@@ -249,15 +265,17 @@ const Cut = (() => {
     if(on||!App.engine) return; engine=App.engine; cv=$('screen');
     if(!film){ let saved=null; try{ saved=JSON.parse(await Vault.get('film','now')); }catch{} film=cleanFilm(saved||blank());
       if(!saved){ const p=structuredClone(App.patch); film.tracks[1].clips.push({id:uid(),name:p.name,start:0,len:film.bar*8,lead:0,in:0,out:0,pace:1,patch:cleanPatch(p)}); }
-      last=pack(); Vault.sweep(new Set(film.files.map(f=>f.id))); fetchFiles(); }
+      last=pack(); if(!saved) Desktop?.untouched(last); Vault.sweep(new Set(film.files.map(f=>f.id))); fetchFiles(); }
     if(Ear.on) App.deaf(); if(document.fullscreenElement) document.exitFullscreen();
     on=true; document.body.classList.add('cutting'); document.body.classList.remove('idle'); $('dock').hidden=false; UI.mode(true); sense(); Timeline.draw(); resize(); engine.forget(); if(!film.tracks.some(t=>t.clips.length)&&!film.sound.clips.length) UI.go('add');
   }
   function close(){ if(!on||busy) return; play(false); on=false; document.body.classList.remove('cutting'); $('dock').hidden=true; cv.removeAttribute('style'); UI.mode(false); engine.forget(); App.resize(); App.touch(); $('timeline').focus({preventScroll:true}); }
-  addEventListener('pagehide',()=>{ if(film&&last) Vault.put('film','now',last); });
+  const away=async()=>{ if(film&&last) await Vault.put('film','now',last); }; addEventListener('pagehide',away);
 
-  return {open,close,tick,resize,play,seek,select,cur,byId,trackOf,ctx,target,commit,touch,undo,redo,dropCurve,point,addFx,addRack,add,addFiles,remove,halve,copyTrack,place,tempo,newTrack,bundle,unbundle,
+  const forget=()=>{ past.length=ahead.length=0; Timeline.draw(); };      // no undoing back into the film that was open before
+
+  return {open,close,away,forget,tick,resize,play,seek,select,cur,byId,trackOf,ctx,target,commit,touch,undo,redo,dropCurve,point,addFx,addRack,add,addFiles,remove,halve,copyTrack,place,tempo,newTrack,bundle,unbundle,
     clear:()=>swap(blank()),pics,files,paint,exactMedia,keysOf,beatOf,frameOf,echoing,resetSlots:()=>[...slots.keys()].forEach(freeSlot),
-    get on(){return on;},get film(){return film;},get T(){return T;},get mark(){return mark;},get playing(){return playing;},get busy(){return busy;},set busy(v){ busy=v; if(!v){ resize(); dirty=true; engine.forget(); } },
+    get stamp(){return last;},get loading(){return loading>0;},get on(){return on;},get film(){return film;},get T(){return T;},get mark(){return mark;},get playing(){return playing;},get busy(){return busy;},set busy(v){ busy=v; if(!v){ resize(); dirty=true; engine.forget(); } },
     get canUndo(){return past.length>0;},get canRedo(){return ahead.length>0;},lost(){ slots.forEach(s=>s.tex=null); [...slots.keys()].forEach(freeSlot); }};
 })();

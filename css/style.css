@@ -1,3 +1,5 @@
+@font-face{font-family:Jost;font-weight:400;font-display:swap;src:url(fonts/jost-400.woff2) format("woff2")}
+@font-face{font-family:Jost;font-weight:500;font-display:swap;src:url(fonts/jost-500.woff2) format("woff2")}
 :root{color-scheme:dark;--ground:#0c0a0b;--ink:#f4f0ea;--dim:#b3aba6;--line:#3a3334;--rose:#ff8d92;--field:#1d191a}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}

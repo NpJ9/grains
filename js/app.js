@@ -164,6 +164,7 @@ const App = (() => {
     use(s.patch||REELS[0],cur).then(()=>{
       prepare();
       jobs.push(...REELS.map((_,i)=>['reel:'+i]),...Object.keys(EFFECTS).map(k=>['fx:'+k]),...RACKS.map((_,i)=>['rack:'+i]),...A.racks.map(r=>['rack:'+r.id]),...PICTURES().map(k=>['scene:'+k]),...A.mine.map(r=>['mine:'+r.key]));
+      Desktop?.begin();
     });
     if(calm){ A.pause(true); UI.say('Paused, because this device asks for less motion'); }
     if(hot.ui) UI.state=hot.ui;

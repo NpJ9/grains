@@ -1,6 +1,6 @@
 # Grains
 
-Slow vintage film visuals for the browser that can follow live music, with a timeline for making videos. Open `index.html` directly in Chrome or Edge; there is no build step.
+Slow vintage film visuals for the browser that can follow live music, with a timeline for making videos. Open `index.html` directly in Chrome or Edge; there is no build step. There is also a Windows app, see the end.
 
 - `js/scenes.js` space and laboratory pictures (one GLSL function each) and the mirror shapes
 - `js/scenes-film.js` pictures and reels after Whitney, Smith, McLaren, Ruttmann, Belson and Lye
@@ -31,7 +31,7 @@ Press Timeline. Reels, single pictures, and your own videos, photos and songs go
 - `js/timeline.js` tracks, clips, toolbar and the panel's timeline views
 - `js/lanes.js` automation: lanes under a track where any control is drawn over time
 - `js/area.js` highlighted time, the marker, copy and paste, and the commands behind the keys
-- `js/export.js` draws every frame in full and encodes it
+- `js/export.js` draws every frame in full and encodes it. Your own videos are decoded picture by picture for this (`reader` in `cut.js`), because a `<video>` can hand over a late frame when the computer is busy
 - `js/vendor/mediabunny.min.js` third-party MP4 writer (mediabunny 1.66.8, MPL-2.0), loaded only when exporting
 
 **Rules worth keeping:** a frame depends only on its place in the film, never on how you got there, so preview and export match.
@@ -42,7 +42,7 @@ Times are in beats, except how far into a sound file a clip starts, which is in 
 - A clip moves by its title bar and is trimmed at the ends of it. Dragging anywhere below the title bar, or in empty space, highlights time, across as many rows as you like.
 - Ctrl X, C, V, D, E, L and Delete work on what is highlighted, or on the chosen clip. Pasting and duplicating replace what was there. Dragging a clip over another still dissolves between them.
 - Space plays from the blue marker, Shift Space carries on from where it stopped.
-- Ctrl T is kept by the browser for its own tabs, so use Add a track. It will work in a desktop app.
+- Ctrl T adds a track in the desktop app. A browser keeps it for its own tabs, so use Add a track there.
 
 **Automation:** press A, or U for one track. Click the line to add a point, or double-click anywhere. Click a point to delete it. Drag just beside the line to move a stretch, Alt-drag to bend it,
 Alt double-click to straighten it. Drag the background to highlight, then copy, paste or duplicate it, also onto a different control. The small squares round a highlight stretch, squash and tilt it. Right-click for shapes and exact values.
@@ -54,4 +54,22 @@ To add a built-in one, add an entry to `RACKS` in `racks.js`.
 
 **Films:** Save a copy writes one `.grains` file with your videos and songs inside. Exporting needs Chrome or Edge.
 
-**Desktop app later:** `film.js`, `cut.js`, `sound.js` and `engine.js` can move across as they are. `Vault` and the saving parts of `export.js` are what would change.
+## The desktop app
+
+The same page in its own window (Electron), for Windows. It works offline and adds:
+
+- Films as real files: Ctrl S, Ctrl Shift S, Ctrl O, Ctrl N, double-click a `.grains` file, or drop one on the window. The title says when there are unsaved changes.
+- Music, This computer: one press, no sharing window.
+- Exports carry on while the window is minimised, and replace an older video only once finished. Ctrl Shift R opens Export, F11 fills the screen.
+- It uses the faster graphics card, keeps the screen awake while the film plays, and comes back where you left it.
+
+**Make the installer:** `node desktop/build.mjs` (Node 22 or later). It prints where the installer is. Everything bulky goes in `%LOCALAPPDATA%\Grains-build`, outside the project. Raise `version` in `desktop/package.json` first; installing over the old one keeps your films and reels.
+**Try a change without building:** after one build, run `%LOCALAPPDATA%\Grains-build\app\node_modules\electron\dist\electron.exe desktop`. F12 opens the developer tools.
+
+- `desktop/main.js` the window, files, and what the page is allowed to do. The page never gets a file path, only a token for a file you chose
+- `desktop/preload.js` the full list of what the page can ask for
+- `js/desktop.js` the page's side: Save, Open and their keys. `Desktop` is null in a browser, which is how shared code tells the two apart
+- `desktop/icon.html` draws `icon.ico`
+
+The installer is not signed, so Windows may warn anyone who downloads it. The app keeps its own reels, racks and current film, separate from any browser: move a film with Save a copy, then Open.
+The font is Jost (SIL Open Font License, `css/fonts/OFL.txt`), kept here so nothing is fetched.

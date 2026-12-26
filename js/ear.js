@@ -24,15 +24,15 @@ const Ear = (() => {
     try{
       if(want==='system'){
         s=await navigator.mediaDevices.getDisplayMedia({video:{width:{max:320},frameRate:{max:1}},audio:{...raw,suppressLocalAudioPlayback:false},systemAudio:'include'});
-        if(!s.getAudioTracks().length) return fail('No sound was shared. Choose Entire screen and switch on "Also share system audio".');
+        if(!s.getAudioTracks().length) return fail(Desktop?'Windows did not pass on any sound. Check that a sound output is connected.':'No sound was shared. Choose Entire screen and switch on "Also share system audio".');
       } else s=await navigator.mediaDevices.getUserMedia({audio:{...raw,...(id?{deviceId:{exact:id}}:{})}});
     }catch(e){
-      return fail(e.name==='NotAllowedError'?(want==='system'?'Sharing was cancelled':window.self!==window.top?'Not allowed yet. If you just said yes, press it once more.':'The browser was told not to listen. Allow the microphone for this page, then try again.')
+      return fail(e.name==='NotAllowedError'?(want==='system'?(Desktop?'The sound of this computer could not be opened':'Sharing was cancelled'):Desktop?'Windows is keeping Grains from listening. In Settings, under Privacy, Microphone, let desktop apps use it.':window.self!==window.top?'Not allowed yet. If you just said yes, press it once more.':'The browser was told not to listen. Allow the microphone for this page, then try again.')
         :e.name==='NotFoundError'||e.name==='OverconstrainedError'?'That input was not found'
-        :e.name==='NotReadableError'?'Another program has that input to itself. Close it there, or listen to the computer instead.':'This browser could not open that sound');
+        :e.name==='NotReadableError'?'Another program has that input to itself. Close it there, or listen to the computer instead.':'That sound could not be opened');
     }
     if(me!==turn) return fail('');
-    const track=s.getAudioTracks()[0];
+    const track=s.getAudioTracks()[0]; if(Desktop) s.getVideoTracks().forEach(t=>t.stop());      // only the sound is wanted; browsers need the picture kept
     await c.resume().catch(()=>{});
     if(me!==turn) return fail('');
     ctx=c; stream=s; rate=c.sampleRate; an=c.createAnalyser(); an.fftSize=2048; an.smoothingTimeConstant=0; an.minDecibels=-110;

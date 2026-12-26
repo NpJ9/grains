@@ -1,0 +1,18 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Grains icon</title>
+<!-- Draws the app's icon. Open it to see every size; build.mjs does not need it, icon.ico is kept beside it. -->
+<body style="background:#777;display:flex;gap:16px;align-items:end;padding:20px"><script>
+// A lamp swung round in front of an open shutter: one bright arc that fades along its tail.
+function icon(n){
+  const c=document.createElement('canvas'), k=4, N=n*k; c.width=c.height=N; const x=c.getContext('2d'), small=n<=32, r=N*.21;
+  x.beginPath(); x.roundRect(N*.03,N*.03,N*.94,N*.94,r); x.clip(); const g=x.createRadialGradient(N*.5,N*.55,0,N*.5,N*.5,N*.75); g.addColorStop(0,'#2a1420'); g.addColorStop(1,'#0b0709'); x.fillStyle=g; x.fillRect(0,0,N,N);
+  x.globalCompositeOperation='lighten';
+  const arc=(w,[r_,g_,b_],soft)=>{ x.filter=soft?`blur(${N*soft}px)`:'none'; const y=soft?document.createElement('canvas'):null; if(y) y.width=y.height=N; const q=y?y.getContext('2d'):x; q.globalCompositeOperation='lighten'; q.lineCap='round';
+    for(let i=0,n=160;i<n;i++){ const t=(i+1)/n, v=Math.pow(t,1.3), A=-.35+i/n*5.1; q.strokeStyle=`rgb(${r_*v},${g_*v},${b_*v})`; q.lineWidth=N*w*(.25+.75*t); q.beginPath(); q.arc(N*.5,N*.5,N*.275,A,A+5.1/n*1.2); q.stroke(); }
+    if(y) x.drawImage(y,0,0); x.filter='none'; };
+  if(!small) arc(.24,[150,30,60],.045); arc(small?.24:.15,[255,70,95],small?0:.012); arc(small?.15:.08,[255,165,90],small?0:.008); arc(small?.07:.032,[255,244,222],small?0:.003);
+  x.globalCompositeOperation='lighter';
+  const A=-.35+5.1, X=N*(.5+.275*Math.cos(A)), Y=N*(.5+.275*Math.sin(A)), h=x.createRadialGradient(X,Y,0,X,Y,N*(small?.17:.2)); h.addColorStop(0,'#fffaf0'); h.addColorStop(.25,'#ffd9a0'); h.addColorStop(.55,'rgba(255,95,115,.35)'); h.addColorStop(1,'rgba(255,95,115,0)'); x.globalAlpha=1; x.fillStyle=h; x.fillRect(0,0,N,N);
+  const o=document.createElement('canvas'); o.width=o.height=n; const y=o.getContext('2d'); y.imageSmoothingQuality='high'; y.drawImage(c,0,0,n,n); return o;
+}
+const SIZES=[16,20,24,32,40,48,64,128,256]; for(const n of SIZES) document.body.append(icon(n));
+</script>
