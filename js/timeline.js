@@ -176,7 +176,7 @@ const Timeline = (() => {
   V.add=()=>{
     const f=F(), S_=UI.stills, inp=el('input',{type:'file',id:'own-files',multiple:true,accept:'video/*,audio/*,image/*,.mkv',hidden:true,onchange:e=>{ Cut.addFiles([...e.target.files]); e.target.value=''; }});
     const r=Cut.cur(), onto=r.kind==='clip'?r.clip.name:r.kind==='track'?r.track.name:'the whole film', reels=g=>REELS.map((q,i)=>q.group===g?pick('add-reel-'+i,q.name,S_['reel:'+i],{patch:q}):null), pictures=g=>PICTURES().filter(k=>SCENES[k].group===g||!SCENES[k].group&&(g==='film')===!!SCENES[k].by).map(k=>pick('add-pic-'+k,SCENES[k].name,UI.sceneStills[k],{scene:k}));
-    const sets=(make,cls)=>[['light','Lights and grain'],['space','Space and laboratory'],['film','After the film-makers']].flatMap(([g,n])=>[el('h2',{},n),el('div',{class:'pics '+cls},make(g))]);
+    const sets=(make,cls)=>[['trail','Light trails and flares'],['light','Lights and grain'],['space','Space and laboratory'],['film','After the film-makers']].flatMap(([g,n])=>[el('h2',{},n),el('div',{class:'pics '+cls},make(g))]);
     const show={
       reels:()=>[hint('Finished looks, ready to use. Drag one onto a track, or press it to add it at the playhead.'),el('h2',{},'Yours'),el('div',{class:'pics'},pick('add-now','Playing live: '+App.patch.name,S_[App.current],{patch:App.patch}),App.mine.map((q,i)=>pick('add-mine-'+i,q.name,S_['mine:'+q.key],{patch:q.patch}))),...sets(g=>reels(g==='space'?undefined:g),'')],
       pictures:()=>[hint('Single pictures to build your own look from.'),...sets(pictures,'small')],

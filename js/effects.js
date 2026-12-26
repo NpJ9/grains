@@ -7,10 +7,27 @@
 
 const S = (k,label,min,max,def,x) => ({k,label,min,max,def,...x});
 const DEG = {fmt:v=>Math.round(v)+'°',wrap:1};
-const STOCKS = ['Neutral','Faded Eastman','Kodachrome','Ektachrome','Two-strip','Silver','Cyanotype','Nitrate','False colour'];
+const STOCKS = ['Neutral','Faded Eastman','Kodachrome','Ektachrome','Two-strip','Silver','Cyanotype','Nitrate','False colour','Tungsten slide','Cross-processed','Expired roll','Pushed three stops'];
+
+// Colours of light at night, in linear light: the dark sky first, then four lamps.
+const PALETTES = [
+  ['Las Vegas',      [.010,.004,.010],[1,.07,.05],[1,.44,.06],[1,.10,.42],[.08,.72,.74]],
+  ['Tokyo rain',     [.004,.005,.020],[1,.05,.40],[.04,.55,1],[.42,.08,1],[.30,1,.55]],
+  ['Tungsten',       [.012,.005,.002],[1,.30,.05],[1,.55,.18],[1,.80,.48],[.85,.08,.03]],
+  ['Sodium lamps',   [.010,.006,.002],[1,.36,.02],[1,.52,.05],[.95,.72,.22],[.10,.24,.80]],
+  ['Mercury vapour', [.002,.010,.011],[.12,.80,.58],[.50,1,.78],[.06,.42,.62],[1,.50,.16]],
+  ['Tail lights',    [.008,.002,.006],[1,.03,.02],[1,.86,.66],[.75,.01,.08],[1,.30,.05]],
+  ['Ultraviolet',    [.006,.002,.022],[.36,.06,1],[.90,.08,.90],[.07,.16,1],[.55,.62,1]],
+  ['Expired slide',  [.018,.004,.016],[.95,.16,.48],[.80,.78,.20],[.98,.46,.38],[.22,.62,.62]],
+  ['Acid cross',     [.002,.010,.020],[.72,1,.06],[.02,.62,.60],[1,.46,.04],[.06,.14,.72]],
+  ['Deep space',     [.002,.004,.014],[.32,.62,1],[.92,.95,1],[.12,.14,.75],[1,.28,.10]],
+  ['Motel pastel',   [.012,.007,.013],[1,.42,.36],[.36,.90,.70],[1,.38,.66],[.42,.60,1]],
+  ['Infrared',       [.014,.001,.008],[1,.05,.14],[1,.28,.16],[1,.66,.14],[.46,.03,.52]],
+].map(([name,...c])=>({name,flat:new Float32Array(c.flat()),css:c.slice(1).map(q=>`rgb(${q.map(x=>Math.round(255*(1-Math.exp(-x*1.6))**(1/2.2))).join()})`)}));
+const palSpec = def => S('pal','Palette',0,PALETTES.length-1,def,{opts:PALETTES.map(q=>q.name),swatch:PALETTES.map(q=>q.css)});
 
 const FX_COMMON = `
-uniform sampler2D uTex,uB,uC;uniform vec2 uRes;uniform float uT,uF,uK;uniform float uP[6];
+uniform sampler2D uTex,uB,uC;uniform vec2 uRes;uniform float uT,uF,uK;uniform float uP[6];uniform vec3 uPal[5];
 vec2 mir(vec2 u){return 1.-abs(mod(u,2.)-1.);}
 vec3 tx(vec2 u){return texture(uTex,mir(u)).rgb;}
 float lum(vec3 c){return dot(c,vec3(.30,.59,.11));}
@@ -19,6 +36,7 @@ vec3 toLight(vec3 x){return -log(1.-clamp(x,0.,.985));}
 vec3 hueT(vec3 c,float a){vec3 k=vec3(.57735);float s=sin(a),q=cos(a);return max(vec3(0),c*q+cross(k,c)*s+k*dot(k,c)*(1.-q));}
 `;
 
+const pal0=()=>palSpec(1);
 const EFFECTS = {
 mirror:{name:'Mirror',params:[
   S('mode','Shape',0,8,4,{opts:MIRRORS,from:1}),S('seg','Facets',2,16,6,{step:1}),S('ang','Turn',-180,180,0,DEG),S('off','Offset',-1,1,0)],glsl:`
@@ -35,6 +53,16 @@ void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*as;p=rot(uP[2]*.03)*p*(1.-uP
  float k=1.-pow(1.-uP[0],2.)*.6-.012;k*=step(.001,uP[0]);
  b=max(b*k-.0006,0.);o=vec4(max(c,b)+.3*min(c,b),1);   // the brighter of the two, so a still picture never builds up to white
  o.rgb=min(o.rgb,vec3(30.));}`},
+swoosh:{name:'Camera swoosh',params:[
+  S('len','Length',0,1,.45),S('ang','Direction',-180,180,-12,DEG),S('bend','Curve',-1,1,.35),S('hand','Shaky hand',0,1,.3),S('keep','Keep the picture',0,1,.25),S('burn','Burn the lights',0,1,.6)],glsl:`
+vec2 way(float s){float a=radians(uP[1]);vec2 q=vec2(s-.5,uP[2]*(.55*sin(s*3.14159)-.35));     // where the camera points while the shutter is open
+ q+=uP[3]*vec2(.07*sin(s*11.+uT*.23),.13*sin(s*8.3-uT*.31)+.045*sin(s*21.+uT*.4));return rot(a)*q*uP[0]*uP[0]*1.5;}
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.);vec3 k=tx(v);if(uP[0]<.01){o=vec4(k,1);return;}
+ float j=h2(gl_FragCoord.xy+mod(uF,64.)*7.),sum=0.;vec3 c=vec3(0),m=vec3(0);vec2 z=way(.5);
+ for(int i=0;i<36;i++){float s=(float(i)+j)/36.;vec3 x=tx(v+(way(s)-z)/as);
+  float hold=1.+1.6*exp(-s*14.)+.9*exp(-(1.-s)*18.);x*=1.+uP[5]*1.5*smoothstep(.25,1.6,lum(x));   // it lingers where the move starts and stops
+  c+=x*hold;sum+=hold;m=max(m,x*(.55+.45*hold));}
+ c=c/sum;c=mix(c,c+m*.22,uP[5]);o=vec4(mix(c,max(c,k),uP[4]),1);}`},
 disp:{name:'Dispersion',params:[
   S('amt','Spread',0,1,.25),S('ang','Direction',-180,180,0,DEG),S('rad','From centre',0,1,.5)],glsl:`
 void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*2.;float a=radians(uP[1]);
@@ -56,6 +84,16 @@ hal:{name:'Halation',params:[
 void main(){vec3 c=tx(v),a=texture(uB,v).rgb,b=texture(uC,v).rgb;
  vec3 w=mix(vec3(1.),vec3(1.25,.34,.11),uP[2]);
  o=vec4(c+uP[0]*(a*mix(vec3(1),vec3(1.1,.62,.42),uP[2])*.42+(b*.35+lum(b)*.65)*w*.62),1);}`},
+flare:{name:'Lens flare',mips:1,params:[
+  S('str','Streaks',0,1,.5),S('ang','Streak turn',-180,180,0,DEG),S('ghost','Ghosts',0,1,.4),S('cut','Highlights only',0,1,.45),pal0(),S('tint','Tint',0,1,.5)],glsl:`
+vec3 hi(vec2 u,float soft){vec3 c=textureLod(uTex,u,max(0.,soft+log2(uRes.y/810.))).rgb;vec2 e=smoothstep(vec2(0),vec2(.04),u)*smoothstep(vec2(1),vec2(.96),u);float l=lum(c),k=mix(.05,1.1,uP[3]);return min(c,vec3(6.))*smoothstep(k,k*2.2,l)*e.x*e.y;}
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.);float a=radians(uP[1]),j=h2(gl_FragCoord.xy+mod(uF,64.)*5.)-.5;vec2 d=vec2(cos(a),sin(a))/as;vec3 s=vec3(0),g=vec3(0);
+ for(int i=0;i<22;i++){float x=(float(i)+.5+j)/22.;x=x*x*.85;float w=exp(-x*5.)*(x+.05);float l=1.+5.*sqrt(x);s+=(hi(v+d*x,l)+hi(v-d*x,l))*w;}
+ s*=mix(vec3(1.),uPal[4]*1.6+.15,uP[5])*1.1;
+ vec2 c=v-.5;for(int i=0;i<5;i++){float k=float(i),z=i==0?-1.5:i==1?-.75:i==2?-2.6:i==3?.55:-.42;vec2 u=c/z+.5;                  // the lens reflecting the picture back through itself
+  vec3 q=vec3(hi(u+c*.010,3.).r,hi(u,3.).g,hi(u-c*.012,3.).b);for(int n=0;n<6;n++){float b=float(n)*1.0472+.4+k;q+=hi(u+vec2(cos(b),sin(b))*(.012+.006*k)/as,3.)*.67;}
+  g+=q*.2*mix(vec3(1.),uPal[1+i%4]*1.7,uP[5])*(i==3?.5:1.);}
+ s*=uP[0]*.75;g*=uP[2]*.45;s/=1.+.9*lum(s);g/=1.+1.2*lum(g);o=vec4(tx(v)+s+g,1);}`},        // held back, so a bright picture does not turn white
 rev:{name:'Solarise',params:[
   S('amt','Amount',0,1,.5),S('pt','Turning point',0,1,.5),S('split','Split by colour',0,1,.3)],glsl:`
 void main(){vec3 c=tx(v),x=toFilm(c);vec3 m=clamp(mix(.25,.85,uP[1])+vec3(-.18,.0,.18)*uP[2],.08,.95);
@@ -78,8 +116,15 @@ void main(){vec2 p=(v-.5)*2.;p*=1.+uP[1]*.16*dot(p,p)*.5;vec2 u=p*.5+.5;
  float pe=max(3.,4.*uK),ln=.5+.5*cos(6.2831*gl_FragCoord.y/pe);
  c*=1.-uP[0]*.75*ln*(1.-.45*smoothstep(.3,3.,L));c*=1.+uP[0]*.35;c+=uP[3]*b*.05*h2(gl_FragCoord.xy+uF);
  c*=smoothstep(1.02,.985,abs(p.x))*smoothstep(1.02,.985,abs(p.y));o=vec4(c,1);}`},
+gel:{name:'Palette',params:[
+  pal0(),S('amt','Strength',0,1,.85),S('own','Follow its colours',0,1,.7),S('sky','Tint the dark',0,1,.4)],glsl:`
+void main(){vec3 c=tx(v);float L=lum(c),x=lum(toFilm(c));vec3 n=c/(L+.001);                 // darkest to brightest: sky, then the four lamps by weight
+ float h=atan(1.732*(n.g-n.b),2.*n.r-n.g-n.b)/6.2832+.5,g=clamp(x*1.15,0.,1.)*3.;int i=int(min(g,2.99));
+ vec3 a=mix(uPal[1+i],uPal[min(2+i,4)],smoothstep(0.,1.,g-float(i)));float q=h*4.;int k=int(q)%4;vec3 b=mix(uPal[1+k],uPal[1+(k+1)%4],smoothstep(.3,.7,fract(q)));
+ float e=uP[2]*smoothstep(.02,.35,max(n.r,max(n.g,n.b))-min(n.r,min(n.g,n.b)));a=mix(a,b,smoothstep(.25,.75,e+.25*(x-.5)));a=max(mix(vec3(lum(a)),a,1.35),0.);a=a/(lum(a)+.10)*.72;
+ vec3 y=a*L*1.15+vec3(.55)*max(0.,L-1.1)+uPal[0]*uP[3]*2.5*exp(-L*4.);o=vec4(mix(c,y,uP[1]),1);}`},
 stock:{name:'Film stock',params:[
-  S('type','Stock',0,8,1,{opts:STOCKS}),S('amt','Strength',0,1,.8),S('con','Contrast',.5,2,1.1),S('sat','Colour',0,2,1),S('fade','Fade',0,1,.25,{age:1})],glsl:`
+  S('type','Stock',0,STOCKS.length-1,1,{opts:STOCKS}),S('amt','Strength',0,1,.8),S('con','Contrast',.5,2,1.1),S('sat','Colour',0,2,1),S('fade','Fade',0,1,.25,{age:1})],glsl:`
 void main(){vec3 x=toFilm(tx(v));float L=lum(x);x=max(vec3(0),mix(vec3(L),x,uP[3]));L=lum(x);
  vec3 y=x;int m=int(uP[0]+.5);
  if(m==1){y=vec3(pow(x.r*.90+x.g*.12,.88),pow(x.g*.80+x.r*.06,1.08),x.b*.74+x.r*.10+.012);}
@@ -90,6 +135,10 @@ void main(){vec3 x=toFilm(tx(v));float L=lum(x);x=max(vec3(0),mix(vec3(L),x,uP[3
  else if(m==6){y=mix(vec3(.004,.030,.095),vec3(.05,.27,.52),smoothstep(0.,.5,L));y=mix(y,vec3(.86,.94,.95),smoothstep(.35,1.,L));}
  else if(m==7){y=vec3(pow(L,.86)*1.05,pow(L,1.15)*.80,pow(L,1.7)*.50);}
  else if(m==8){y=vec3(x.g*.75+x.b*.35,x.r*.42+x.b*.10,x.r*.25+x.g*.30+x.b*.55);}
+ else if(m==9){y=vec3(x.r*.80+x.g*.05,x.g*.92,x.b*1.20+.02)*mix(vec3(.72,.84,1.12),vec3(1.12,1.,.82),smoothstep(.05,.75,L));}   // blue shadows, warm lamps
+ else if(m==10){vec3 s=x*x*(3.-2.*x);y=vec3(s.r*1.08,mix(x.g,s.g,.6)*1.02+.012,x.b*.62+.085);y=mix(vec3(lum(y)),y,1.3);}
+ else if(m==11){y=vec3(pow(x.r,.82)*.96+.030,pow(x.g,1.16)*.84+.006,pow(x.b,.92)*.74+.050);y=mix(vec3(lum(y)),y,.86);}
+ else if(m==12){vec3 s=smoothstep(.03,.80,x);y=mix(s,vec3(lum(s)),.22)*vec3(1.05,1.,.88)+vec3(.020,.026,.014);}
  y=mix(x,y,uP[1]);y=max(y,0.);
  y=pow(y,vec3(uP[2]))*mix(1.,1.12,step(1.,uP[2]));
  vec3 f=m==5||m==6||m==7?y*.84+vec3(.034,.032,.030):y*.84+vec3(.050,.022,.034);
@@ -138,7 +187,7 @@ void main(){float as=uRes.x/uRes.y;vec2 p=(v-.5)*2.*vec2(as,1.);vec3 c=tx(v);
 };
 
 // What the little picture of each effect shows: one plain subject, with the effect turned up enough to read.
-const SAMPLE={mirror:{seg:8,ang:20,off:.1},warp:{amt:.7,size:1.4},echo:{trail:.72,zoom:.9,hue:.6},disp:{amt:.8,rad:.3},focus:{amt:.75,edge:0,breath:0},hal:{glow:2.4,rad:.8,warm:1,knee:.1},rev:{amt:1,pt:.45,split:.7},leak:{amt:1},tv:{lines:.9,curve:.7,bleed:.9,track:.6},stock:{type:4,amt:1,fade:.3},dust:{dust:1,scr:1,hair:1},grain:{amt:.95,size:2.6,col:.5},proj:{weave:.6,flick:1},gate:{frame:.9,corner:.7,soft:.6,vig:.8}};
+const SAMPLE={mirror:{seg:8,ang:20,off:.1},warp:{amt:.7,size:1.4},echo:{trail:.72,zoom:.9,hue:.6},swoosh:{len:.62,ang:-14,bend:.5,hand:.35,keep:.1,burn:1},flare:{str:1,ghost:1,cut:.1,tint:.8},gel:{pal:8,amt:1,own:.5,sky:1},disp:{amt:.8,rad:.3},focus:{amt:.75,edge:0,breath:0},hal:{glow:2.4,rad:.8,warm:1,knee:.1},rev:{amt:1,pt:.45,split:.7},leak:{amt:1},tv:{lines:.9,curve:.7,bleed:.9,track:.6},stock:{type:4,amt:1,fade:.3},dust:{dust:1,scr:1,hair:1},grain:{amt:.95,size:2.6,col:.5},proj:{weave:.6,flick:1},gate:{frame:.9,corner:.7,soft:.6,vig:.8}};
 const FX_SAMPLE=id=>({layers:[{scene:'neon',seed:4,p:{a:0,b:.45,c:.6}}],fx:[{id,on:true,p:SAMPLE[id]||{}}]});
 
 const BLENDS = ['Screen','Add','Lighten','Multiply','Difference','Through highlights'];

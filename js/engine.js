@@ -35,7 +35,7 @@ class Engine {
     if(t==='s') return HEAD+`uniform sampler2D uEar;uniform vec2 uRes;uniform float uT,uK,A,B,C;
       float ear(float x,float g){return texture(uEar,vec2(clamp(x,.004,.996),(1.5+clamp(g,0.,1.)*62.)/64.)).r;}
       float wav(float x){return texture(uEar,vec2(clamp(x,.004,.996),.5/64.)).r*2.-1.;}
-      uniform sampler2D uMedia;uniform float uMA;uniform vec4 uMir,uXf;uniform vec3 uCol;
+      uniform sampler2D uMedia;uniform float uMA;uniform vec4 uMir,uXf;uniform vec3 uCol,uPal[5];
       vec3 hueT(vec3 c,float a){vec3 k=vec3(.57735);float s=sin(a),q=cos(a);return c*q+cross(k,c)*s+k*dot(k,c)*(1.-q);}`+SCENES[id].glsl+SCENE_MAIN;
     return HEAD+FX_COMMON+(t==='f'?EFFECTS[id].glsl:PASSES[id]);
   }
@@ -98,6 +98,7 @@ class Engine {
     gl.uniform2f(loc('uRes'),w,h);
     for(const n in un){ const x=un[n], l=loc(n); if(l===null) continue;
       if(typeof x==='number') gl.uniform1f(l,x); else if(n==='uP'){ const q=new Float32Array(6); q.set(x); gl.uniform1fv(l,q); }
+      else if(n==='uPal') gl.uniform3fv(l,x);
       else if(x.length===3) gl.uniform3fv(l,x); else gl.uniform4fv(l,x); }
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
@@ -114,7 +115,7 @@ class Engine {
       if(!l.on||!this.ready('s:'+l.scene)) continue;
       const own=SCENES[l.scene].own?env.media?.(l):null; if(SCENES[l.scene].own&&!own) continue;
       const v={}; for(const s of layerSpecs(l)) v[s.k]=live(l,s,env.src,env);
-      this.draw('s:'+l.scene,rig.layer,[,,,this.ear,own],{uMA:own?own.w/own.h:1,uT:env.phase(l),uK:K,A:v.a,B:v.b,C:v.c,uMir:[v.mir,v.seg,v.mang,v.moff],uXf:[v.x,v.y,v.size,v.turn],uCol:[v.level,v.hue,v.sat]});
+      this.draw('s:'+l.scene,rig.layer,[,,,this.ear,own],{uMA:own?own.w/own.h:1,uT:env.phase(l),uK:K,A:v.a,B:v.b,C:v.c,uMir:[v.mir,v.seg,v.mang,v.moff],uXf:[v.x,v.y,v.size,v.turn],uCol:[v.level,v.hue,v.sat],...(v.pal===undefined?{}:{uPal:PALETTES[v.pal].flat})});
       this.draw('p:blend',alt,[cur,rig.layer],{uP:[first?1:l.blend]}); swap(); first=false;
     }
     return cur;
@@ -124,7 +125,7 @@ class Engine {
     const swap=()=>{ cur=alt; alt=cur===rig.a?rig.b:rig.a; };
     for(const f of fx){
       if(!running(f,env)||!this.ready('f:'+f.id)) continue;
-      const E=EFFECTS[f.id], un={uT:env.clock?.(f)??env.t,uF:env.frame,uK:K,uP:E.params.map(s=>live(f,s,env.src,env))};
+      const E=EFFECTS[f.id], un={uT:env.clock?.(f)??env.t,uF:env.frame,uK:K,uP:E.params.map(s=>live(f,s,env.src,env))}, pi=E.params.findIndex(s=>s.k==='pal'); if(pi>=0) un.uPal=PALETTES[un.uP[pi]].flat;
       if(f.id==='hal'){
         if(!this.ready('p:bright')||!this.ready('p:blur')) continue;
         const r=.55+un.uP[1]*2.2, asp=1;

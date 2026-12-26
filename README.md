@@ -5,13 +5,15 @@ Slow vintage film visuals for the browser that can follow live music, with a tim
 - `js/scenes.js` space and laboratory pictures (one GLSL function each) and the mirror shapes
 - `js/scenes-film.js` pictures and reels after Whitney, Smith, McLaren, Ruttmann, Belson and Lye
 - `js/scenes-light.js` lights and grainy animation: city bokeh, night road, projector beam, neon, sand, charcoal and so on
-- `js/effects.js` effects, film stocks, and the engine's internal passes
+- `js/scenes-trails.js` long exposures with a moving camera: neon swooshes, whip pans, zoom bursts, tunnel lamps, lens ghosts
+- `js/effects.js` effects, palettes, film stocks, and the engine's internal passes
 - `js/patch.js` the reel format, movers, `SOURCES` (things that can move a control) and the default music reactions
 - `js/reels.js` built-in reels
 - `js/ear.js` live listening: loudness, bass, mids, highs, hits, plus the waveform and spectrum the pictures can draw
 - `js/engine.js` WebGL2 rendering, `js/ui.js` panel, `js/app.js` clock, saving and keys
 
 **Add a picture or effect:** add one entry to `SCENES` or `EFFECTS`. The panel builds itself from those lists.
+Give a picture `pal:0` and it gets the Palette control; its shader then reads `uPal[0]` (dark sky) and `uPal[1..4]` (lamps). Add colours to `PALETTES`, at the end, so saved films keep theirs.
 A picture's `ear` entry says which of its controls follow the music by default.
 
 **Listening:** Microphone or interface works everywhere. This computer (system audio) works only in this local copy,

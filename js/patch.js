@@ -9,7 +9,7 @@ const LAYER_PARAMS = [
 ];
 const ABC = ['a','b','c'];
 const MIRROR_PARAMS = [S('mir','Mirror',0,8,0,{opts:MIRRORS}),S('seg','Facets',2,16,6,{step:1}),S('mang','Mirror turn',-180,180,0,DEG),S('moff','Mirror offset',-1,1,0)];
-const sceneParams = id => ABC.map((k,i)=>S(k,SCENES[id].abc[i],0,1,SCENES[id].def[i]));
+const sceneParams = id => [...ABC.map((k,i)=>S(k,SCENES[id].abc[i],0,1,SCENES[id].def[i])),...(SCENES[id].pal===undefined?[]:[palSpec(SCENES[id].pal)])];   // some pictures take a palette
 const layerSpecs = l => [...sceneParams(l.scene),...LAYER_PARAMS,...MIRROR_PARAMS];
 
 const SHAPES = ['Sine','Wander','Step','Pulse','Ramp'];
@@ -82,7 +82,7 @@ function cleanPatch(x){                     // accepts anything, returns a patch
 
 window.waveShape=wave;
 // What live music does when nobody has patched it by hand. Amounts are gentle; the Reaction dial scales them.
-const EAR_LAYER={level:['level',.16],size:['bass',.045]}, EAR_FX={hal:{glow:['bass',.30]},disp:{amt:['highs',.10]},warp:{amt:['bass',.20]},leak:{amt:['level',.35]},echo:{zoom:['bass',.10]}};
+const EAR_LAYER={level:['level',.16],size:['bass',.045]}, EAR_FX={hal:{glow:['bass',.30]},disp:{amt:['highs',.10]},warp:{amt:['bass',.20]},leak:{amt:['level',.35]},echo:{zoom:['bass',.10]},swoosh:{len:['hit',.14]},flare:{str:['highs',.30]}};
 // Your own files stay as they were filmed unless you link something to them.
 const earLink=(o,k)=>o.scene?(SCENES[o.scene].own?null:SCENES[o.scene].ear?.[k]||EAR_LAYER[k]):EAR_FX[o.id]?.[k];
 

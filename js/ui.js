@@ -44,7 +44,7 @@ const UI = (() => {
   function control(o,s,uid){
     const id=`${uid}-${s.k}`;
     if(s.opts) return el('div',{class:'pick'},el('span',{},s.label),
-      chips(s.label,s.opts.map((t,i)=>[i,t]).slice(s.from||0),o.p[s.k],v=>{ o.p[s.k]=v; App.commit(); draw(); },id));
+      chips(s.label,s.opts.map((t,i)=>[i,s.swatch?el('span',{class:'swatch'},el('i',{style:`background:linear-gradient(90deg,${s.swatch[i].map((c,n)=>`${c} ${n*25}% ${n*25+25}%`).join()})`}),t):t]).slice(s.from||0),o.p[s.k],v=>{ o.p[s.k]=v; App.commit(); draw(); },id));
     // With a curve on the timeline, the slider shows it, and moving the slider adds a point at the playhead.
     const drawn=()=>Cut.on?o.a?.[s.k]:null, when=()=>{ const r=Cut.cur(), c=r.kind==='clip'?r.clip:null, x=cx().env.when; return c?clamp(x,c.lead,c.lead+c.len):x; };
     const sl=slider(id,s,()=>drawn()?curve(drawn(),when(),s):o.p[s.k],v=>drawn()?Cut.point(o,s,when(),v):o.p[s.k]=v);
@@ -71,7 +71,7 @@ const UI = (() => {
     return el('div',{class:'row plain'},el('label',{for:id},s.label),el('div',{class:'sl'},sl.inp),sl.out);
   }
   const choice=(label,k,opts)=>el('div',{class:'pick'},el('span',{},label),chips(label,opts,App.set[k],v=>{ App.set[k]=v; App.commit(); App.resize(true); draw(); },'set-'+k));
-  const choosePic=(l,k,file)=>{ const same=l.scene===k; l.scene=k; if(file) l.file=file; else delete l.file; if(!same){ ABC.forEach((c,n)=>{ l.p[c]=SCENES[k].def[n]; delete l.m[c]; if(l.a) delete l.a[c]; }); } picking=false; App.commit(); draw(); };
+  const choosePic=(l,k,file)=>{ const same=l.scene===k; l.scene=k; if(file) l.file=file; else delete l.file; if(!same){ [...ABC,'pal'].forEach(c=>{ delete l.p[c]; delete l.m[c]; if(l.a) delete l.a[c]; }); sceneParams(k).forEach(s=>l.p[s.k]=s.def); } picking=false; App.commit(); draw(); };
   const nameOf=l=>SCENES[l.scene].own?Cut.film?.files.find(f=>f.id===l.file)?.name||'Your file':SCENES[l.scene].name, stillOf=l=>SCENES[l.scene].own?Cut.files.get(l.file)?.poster:sceneStills[l.scene];
   const pic=(id,name,src,on,click)=>el('button',{class:'pic',id,'aria-pressed':String(on),onclick:click},src?el('img',{src,alt:''}):el('i'),name);
 
@@ -84,7 +84,7 @@ const UI = (() => {
     document.body.append(m); m.style.left=Math.max(4,Math.min(x,innerWidth-m.offsetWidth-6))+'px'; m.style.top=Math.max(4,Math.min(y,innerHeight-m.offsetHeight-6))+'px';
     m.addEventListener('keydown',keys); m.addEventListener('contextmenu',e=>e.preventDefault()); addEventListener('pointerdown',away,true); addEventListener('blur',shut); m.querySelector('button:enabled')?.focus({preventScroll:true});
   }
-  let group='all'; const GROUPS=[['all','All'],['light','Lights'],['space','Space'],['film','Film-makers'],['mine','Yours']];
+  let group='all'; const GROUPS=[['all','All'],['trail','Light trails'],['light','Lights'],['space','Space'],['film','Film-makers'],['mine','Yours']];
   const reelPics=ok=>REELS.map((r,i)=>ok(r)?pic('reel-'+i,r.name,stills['reel:'+i],App.current==='reel:'+i,()=>App.load('reel:'+i)):null).filter(Boolean);
   // ---- tabs
   const views={

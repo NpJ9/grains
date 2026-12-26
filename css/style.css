@@ -182,3 +182,4 @@ details{margin-top:24px;border-top:1px solid var(--line)}summary{min-height:48px
   .rowt .head .sw{width:30px}.rowt .head .au{width:30px}.rowt .head .tname{padding-right:2px;font-size:14px}
 
 }
+.swatch{display:inline-flex;align-items:center;gap:7px}.chips [aria-pressed=true] .swatch{text-decoration:inherit;text-decoration-color:var(--rose)}.chips [aria-pressed=true] .swatch i{outline:2px solid var(--rose);outline-offset:2px}.swatch i{width:30px;height:12px;border-radius:2px;flex:none}
