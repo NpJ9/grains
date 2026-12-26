@@ -41,7 +41,7 @@ const Sound = (() => {
   async function load(id,blob,tell){ if(!shelf.has(id)) shelf.set(id,await measure(await decode(blob),tell)); return shelf.get(id); }
 
   // ---- what is sounding at a moment
-  const clips=film=>film.sound.on?film.sound.clips.filter(c=>shelf.has(c.file)):[];
+  const clips=film=>film.sound.on?film.sound.clips.filter(c=>!c.off&&shelf.has(c.file)):[];
   const spb=film=>60/film.bpm;
   const reach=(c,film)=>{ const a=c.start*spb(film); return [a,a+c.len*spb(film)]; };
   function at(film,sec,out){

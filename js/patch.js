@@ -1,7 +1,8 @@
 // The patch: everything that describes a reel, as plain data.
 //   { name, note, layers:[{id,scene,on,blend,p,m}], fx:[{id,on,p,m}], movers:[{shape,sync,secs,beats}] }
 // p holds control values, m holds movement links: m.size = {s:'m1', d:.4} moves size by source m1.
-// On the timeline there may also be a: curves drawn over time, a.size = [[beat,value],...].
+// On the timeline there may also be a: curves drawn over time, a.size = [[beat,value,bend],...]. bend (-1..1, or left out) shapes the line that leaves the point.
+// A rack is several effects that travel as one, and sits in fx among the single effects: {id:'r...',name,on,p:{amt},m,fx:[effects]}.
 
 const LAYER_PARAMS = [
   S('level','Exposure',0,2,1),S('speed','Speed',0,3,1),S('size','Size',.2,5,1,{log:1}),S('turn','Turn',-180,180,0,DEG),
@@ -43,17 +44,32 @@ function cleanParams(o,specs){
     const l=o?.m?.[s.k];
     if(l&&!s.opts&&/^[a-z0-9]{1,12}$/.test(l.s)) m[s.k]={s:l.s,d:clamp(+l.d||0,-1,1)};
     const c=o?.a?.[s.k];
-    if(Array.isArray(c)){ const pts=c.filter(q=>Array.isArray(q)&&isFinite(q[0])&&isFinite(q[1])).slice(0,600).map(q=>[+q[0],clamp(+q[1],s.min,s.max)]).sort((x,y)=>x[0]-y[0]); if(pts.length) a[s.k]=pts; }
+    if(Array.isArray(c)){ const pts=c.filter(q=>Array.isArray(q)&&isFinite(q[0])&&isFinite(q[1])).slice(0,2000).map(q=>{ const c=clamp(+q[2]||0,-1,1); return c&&!stepped(s)?[+q[0],clamp(+q[1],s.min,s.max),c]:[+q[0],clamp(+q[1],s.min,s.max)]; }).sort((x,y)=>x[0]-y[0]); if(pts.length) a[s.k]=pts; }
   }
   return Object.keys(a).length?{p,m,a}:{p,m};
 }
 const stepped=s=>!!(s.opts||s.step);         // choices jump from one to the next instead of gliding
-function curve(pts,x,s){                     // value of a drawn curve at beat x
-  if(x<=pts[0][0]) return pts[0][1];
+// How far along a bent line is at f. Cutting one of these in two gives two of the same family, so splitting never changes the picture.
+const bend=(f,c)=>c?(1-Math.exp(-10*c*f))/(1-Math.exp(-10*c)):f;
+function curve(pts,x,s){                     // value of a drawn curve at beat x; where two points share a beat it jumps to the later one
+  if(x<pts[0][0]) return pts[0][1];
   if(stepped(s)){ let v=pts[0][1]; for(const p of pts){ if(p[0]>x+1e-6) break; v=p[1]; } return Math.round(v); }
-  for(let i=1;i<pts.length;i++) if(x<pts[i][0]){ const [a,u]=pts[i-1],[b,v]=pts[i],f=(x-a)/(b-a||1);
+  for(let i=1;i<pts.length;i++) if(x<pts[i][0]){ const [a,u,c]=pts[i-1],[b,v]=pts[i],f=bend((x-a)/(b-a||1),c);
     return s.log?Math.exp(Math.log(u)+f*Math.log(v/u)):u+f*(v-u); }
   return pts.at(-1)[1];
+}
+// Work on a list of points. knot puts a point at x without changing the shape, and returns where it is.
+function knot(pts,x,s){
+  let i=pts.findIndex(p=>p[0]>x-1e-6); if(i>=0&&pts[i][0]<x+1e-6) return i;
+  if(i<0){ pts.push([x,pts.at(-1)[1]]); return pts.length-1; } if(!i){ pts.unshift([x,pts[0][1]]); return 0; }
+  const A=pts[i-1], c=A[2]||0, f=(x-A[0])/(pts[i][0]-A[0]), v=curve(pts,x,s), p=[x,v]; if(c){ A[2]=c*f; p[2]=c*(1-f); } pts.splice(i,0,p); return i;
+}
+function tidy(pts){                          // no more than two points on one beat, and only where the value really jumps
+  for(let i=pts.length-1;i>0;i--){ const p=pts[i], q=pts[i-1]; if(Math.abs(p[0]-q[0])>1e-6) continue; if(Math.abs(p[1]-q[1])<1e-9||i>1&&Math.abs(pts[i-2][0]-p[0])<1e-6) pts.splice(i-1,1); }
+  return pts;
+}
+function slicePts(pts,a,b,s){                // a copy of the stretch a..b, with points at both ends
+  const c=pts.map(p=>[...p]); knot(c,a,s); knot(c,b,s); const i=c.findLastIndex(p=>p[0]<a+1e-6), j=c.findIndex(p=>p[0]>b-1e-6); return c.slice(i,Math.max(i,j)+1);
 }
 function cleanLayer(l){
   const scene=Object.hasOwn(SCENES,l?.scene)?l.scene:'nebula';
@@ -61,13 +77,21 @@ function cleanLayer(l){
     seed:clamp(+l?.seed||0,0,5000),...(SCENES[scene].own?{file:String(l.file||'').slice(0,40)}:{}),...cleanParams(l,layerSpecs({scene}))};
 }
 const SWITCH=S('on','On or off',0,1,1,{opts:['Off','On']});   // exists only to be automated
+const RACK_PARAMS=[S('amt','Amount',0,1,1)], isRackId=v=>typeof v==='string'&&/^r[a-z0-9]{6,24}$/.test(v), rackId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const flatFx=list=>list.flatMap(f=>f.fx?[f,...f.fx]:[f]), fxParams=f=>f.fx?RACK_PARAMS:EFFECTS[f.id].params, fxName=f=>f.fx?f.name:EFFECTS[f.id].name;
+const oneFx=f=>({id:f.id,on:!!f.on,...cleanParams(f,[SWITCH,...EFFECTS[f.id].params])});
+function cleanRack(r){                       // accepts anything, returns a rack that is safe to run
+  const seen=new Set(), fx=(Array.isArray(r?.fx)?r.fx:[]).filter(f=>f&&Object.hasOwn(EFFECTS,f.id)&&!seen.has(f.id)&&seen.add(f.id));
+  return {id:isRackId(r?.id)?r.id:rackId(),name:String(r?.name||'Rack').slice(0,60),on:r?.on!==false,...cleanParams(r,[SWITCH,...RACK_PARAMS]),fx:fx.map(f=>oneFx({...f,on:f.on!==false}))};
+}
 const running=(f,env)=>f.on&&!(env?.when!==undefined&&f.a?.on&&curve(f.a.on,env.when,SWITCH)<.5);
-function cleanFx(fx){                       // every effect once, in the order given
-  const got=Array.isArray(fx)?fx.filter(f=>f&&Object.hasOwn(EFFECTS,f.id)):[];
-  const seen=new Set(), order=[];
-  for(const f of got) if(!seen.has(f.id)){ seen.add(f.id); order.push(f); }
+function cleanFx(fx){                       // every effect once, in the order given, and any racks among them
+  const seen=new Set(), order=[]; let racks=0;
+  for(const f of Array.isArray(fx)?fx:[]){ if(!f) continue;
+    if(Array.isArray(f.fx)){ if(racks++<16){ const r=cleanRack(f); if(seen.has(r.id)) r.id=rackId(); seen.add(r.id); order.push(r); } }
+    else if(Object.hasOwn(EFFECTS,f.id)&&!seen.has(f.id)){ seen.add(f.id); order.push(f); } }
   Object.keys(EFFECTS).forEach((id,i)=>{ if(!seen.has(id)) order.splice(Math.min(i,order.length),0,{id,on:false}); });
-  return order.map(f=>({id:f.id,on:!!f.on,...cleanParams(f,[SWITCH,...EFFECTS[f.id].params])}));
+  return order.map(f=>f.fx?f:oneFx(f));
 }
 const cleanMovers=ms=>MOVERS.map((d,i)=>{ const m=ms?.[i]||d; return {
   shape:clamp(Math.round(+m.shape||0),0,SHAPES.length-1),sync:m.sync?1:0,

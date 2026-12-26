@@ -61,7 +61,8 @@ class Engine {
   keysFor(patch){
     const k=['p:blend','p:copy','p:out'];
     patch.layers.forEach(l=>l.on&&k.push('s:'+l.scene));
-    patch.fx.forEach(f=>{ if(f.on){ k.push('f:'+f.id); if(f.id==='hal') k.push('p:bright','p:blur'); } });
+    const add=f=>{ if(!f.on) return; if(f.fx){ k.push('p:mix'); f.fx.forEach(add); return; } k.push('f:'+f.id); if(f.id==='hal') k.push('p:bright','p:blur'); };
+    patch.fx.forEach(add);
     return k;
   }
   allKeys(){ return [...Object.keys(PASSES).map(k=>'p:'+k),...Object.keys(EFFECTS).map(k=>'f:'+k),...Object.keys(SCENES).map(k=>'s:'+k)]; }
@@ -124,6 +125,12 @@ class Engine {
     const gl=this.gl, K=rig.h/810; let alt=cur===rig.a?rig.b:rig.a;
     const swap=()=>{ cur=alt; alt=cur===rig.a?rig.b:rig.a; };
     for(const f of fx){
+      if(f.fx){                              // a rack: its own chain, then mixed with what came in
+        if(!running(f,env)) continue; const amt=live(f,RACK_PARAMS[0],env.src,env); if(amt<.002) continue;
+        const part=amt<.998&&this.ready('p:mix')&&this.ready('p:copy'); if(part) this.draw('p:copy',rig.dry??=this.target(rig.w,rig.h),[cur],{});
+        cur=this.chain(f.fx,cur,rig,{...env,hk:(env.hk||'')+f.id+':'}); alt=cur===rig.a?rig.b:rig.a;
+        if(part){ this.draw('p:mix',alt,[rig.dry,cur],{uP:[0,amt]}); swap(); } continue;
+      }
       if(!running(f,env)||!this.ready('f:'+f.id)) continue;
       const E=EFFECTS[f.id], un={uT:env.clock?.(f)??env.t,uF:env.frame,uK:K,uP:E.params.map(s=>live(f,s,env.src,env))}, pi=E.params.findIndex(s=>s.k==='pal'); if(pi>=0) un.uPal=PALETTES[un.uP[pi]].flat;
       if(f.id==='hal'){

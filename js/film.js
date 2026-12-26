@@ -1,7 +1,8 @@
 // The film: everything on the timeline, as plain data. Times are in beats, so clips stay on the grid.
 //   { name, bpm, bar, fps, ratio, p, m, a, react, smooth, loop:{on,a,b}, files:[{id,name,kind,dur,w,h}],
-//     tracks:[{id,name,on,blend,p,m,a,fx, clips:[{id,name,start,len,lead,in,out,pace,patch}]}],   first track is on top
+//     tracks:[{id,name,on,solo,blend,p,m,a,fx, clips:[{id,name,start,len,lead,in,out,pace,off,patch}]}],   first track is on top
 //     sound:{on, clips:[{id,name,file,start,len,lead,gain,in,out}]}, fx, movers }
+// off mutes a clip; if any track has solo, only those tracks show.
 // lead is how much has been trimmed off the front: beats for pictures, seconds for sound.
 // A clip's patch is an ordinary reel. fx and movers on the film itself apply to the whole film.
 
@@ -24,18 +25,19 @@ function cleanFilm(x){                      // accepts anything, returns a film 
   const n=(v,a,b,d)=>{ v=typeof v==='number'&&isFinite(v)?v:d; return clamp(v,a,b); }, name=(v,d)=>String(v||d).slice(0,60), list=v=>Array.isArray(v)?v.filter(q=>q&&typeof q==='object'):[];
   const edges=c=>{ const len=n(c.len,.05,1e5,16), i=n(c.in,0,len,0); return {start:n(c.start,0,1e5,0),len,in:i,out:n(c.out,0,len-i,0)}; };
   const files=list(x?.files).filter(f=>isId(f.id)).map(f=>({id:f.id,name:String(f.name||'File').slice(0,120),kind:['video','image','sound'].includes(f.kind)?f.kind:'video',dur:n(f.dur,0,1e6,0),w:n(f.w,0,1e5,0),h:n(f.h,0,1e5,0)}));
-  const tracks=list(x?.tracks).slice(0,16).map((t,i)=>({id:id(t.id),name:name(t.name,'Track '+(i+1)),on:t.on!==false,
+  const tracks=list(x?.tracks).slice(0,16).map((t,i)=>({id:id(t.id),name:name(t.name,'Track '+(i+1)),on:t.on!==false,...(t.solo?{solo:true}:{}),
     blend:clamp(Math.round(+t.blend||0),0,TRACK_BLENDS.length-1),...cleanParams(t,TRACK_PARAMS),fx:cleanFx(t.fx),
-    clips:list(t.clips).map(c=>{ const patch=cleanPatch(c.patch); return {id:id(c.id),name:name(c.name,patch.name),...edges(c),lead:n(c.lead,0,1e5,0),pace:n(c.pace,0,4,1),patch}; })}));
+    clips:list(t.clips).map(c=>{ const patch=cleanPatch(c.patch); return {id:id(c.id),name:name(c.name,patch.name),...edges(c),lead:n(c.lead,0,1e5,0),pace:n(c.pace,0,4,1),...(c.off?{off:true}:{}),patch}; })}));
   return {
     v:1, name:name(x?.name,'Untitled film'), bpm:n(x?.bpm,30,300,90), bar:clamp(Math.round(+x?.bar||4),2,12), fps:RATES.includes(x?.fps)?x.fps:24,
     ratio:Object.hasOwn(RATIOS,x?.ratio)?x.ratio:'16:9', ...cleanParams(x?.p?x:{p:{light:x?.light}},FILM_PARAMS), react:n(x?.react,0,2,1), smooth:n(x?.smooth,0,1,.45),
     loop:{on:!!x?.loop?.on,a:n(x?.loop?.a,0,1e5,0),b:n(x?.loop?.b,0,1e5,0)}, files,
     tracks:tracks.length?tracks:[2,1].map(i=>({id:id(),name:'Track '+i,on:true,blend:i>1?1:0,...cleanParams({},TRACK_PARAMS),fx:cleanFx([]),clips:[]})),
-    sound:{on:x?.sound?.on!==false,clips:list(x?.sound?.clips).filter(c=>files.some(f=>f.id===c.file)).map(c=>({id:id(c.id),file:c.file,name:name(c.name,'Sound'),...edges(c),lead:n(c.lead,0,1e6,0),gain:n(c.gain,0,2,1)}))},
+    sound:{on:x?.sound?.on!==false,clips:list(x?.sound?.clips).filter(c=>files.some(f=>f.id===c.file)).map(c=>({id:id(c.id),file:c.file,name:name(c.name,'Sound'),...edges(c),lead:n(c.lead,0,1e6,0),gain:n(c.gain,0,2,1),...(c.off?{off:true}:{})}))},
     fx:cleanFx(x?.fx), movers:cleanMovers(x?.movers),
   };
 }
+const lit=f=>f.tracks.some(t=>t.solo)?f.tracks.filter(t=>t.solo):f.tracks.filter(t=>t.on);   // the tracks that show
 const allClips=f=>[...f.tracks.flatMap(t=>t.clips),...f.sound.clips];
 const filmEnd=f=>allClips(f).reduce((e,c)=>Math.max(e,c.start+c.len),0);
 

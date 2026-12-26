@@ -5,7 +5,7 @@ const UI = (() => {
   const el = (tag,props={},...kids) => { const e=document.createElement(tag);
     for(const k in props){ const v=props[k]; if(v===undefined||v===false) continue;
       if(k.startsWith('on')) e.addEventListener(k.slice(2),v); else if(k==='class') e.className=v; else e.setAttribute(k,v===true?'':v); }
-    e.append(...kids.flat().filter(k=>k!==null&&k!==undefined)); return e; };
+    e.append(...kids.flat(Infinity).filter(k=>k!==null&&k!==undefined)); return e; };
   const svg = (w,d) => { const s=document.createElementNS('http://www.w3.org/2000/svg','svg'); s.setAttribute('viewBox',`0 0 ${w} 16`); s.setAttribute('width',w); s.setAttribute('height',16); s.setAttribute('aria-hidden','true');
     const p=document.createElementNS('http://www.w3.org/2000/svg','path'); p.setAttribute('d',d); p.setAttribute('fill','none'); p.setAttribute('stroke','currentColor'); p.setAttribute('stroke-width','1.6'); s.append(p); return s; };
   const waveIcon = () => svg(20,'M1 8C4 -1 7 -1 10 8S16 17 19 8');
@@ -15,8 +15,8 @@ const UI = (() => {
   const CUT_TABS=[['add','Add'],['picture','Picture'],['effects','Effects'],['movement','Movers'],['film','Film']];
   const cx=()=>Cut.on?Cut.ctx():{patch:App.patch,src:App.src,env:App.env,phase:i=>App.phases[i]};
   let tabs=TABS, liveTab='reels', cutTab='add';
-  let tab='reels', openLayer=0, picking=false, openFx='grain', openLink=null, ticks=[], scopes=[];
-  const stills={}, sceneStills={}, fxStills={}, kept=new WeakSet();   // kept: switched off for a moment, still in the list
+  let tab='reels', openLayer=0, picking=false, openFx='grain', openIn=null, adding='fx', openLink=null, ticks=[], scopes=[];
+  const stills={}, sceneStills={}, fxStills={}, rackStills={}, kept=new WeakSet();   // kept: switched off for a moment, still in the list
 
   // ---- controls
   const toPos=(s,v)=>s.log?Math.log(v):v, fromPos=(s,x)=>s.log?Math.exp(x):x;
@@ -75,14 +75,25 @@ const UI = (() => {
   const nameOf=l=>SCENES[l.scene].own?Cut.film?.files.find(f=>f.id===l.file)?.name||'Your file':SCENES[l.scene].name, stillOf=l=>SCENES[l.scene].own?Cut.files.get(l.file)?.poster:sceneStills[l.scene];
   const pic=(id,name,src,on,click)=>el('button',{class:'pic',id,'aria-pressed':String(on),onclick:click},src?el('img',{src,alt:''}):el('i'),name);
 
-  // A small menu at the pointer. items: [words, what to do, greyed out?]
+  // A small menu at the pointer. items: [words, what to do, greyed out?, its key]
   let shut=null;
   function menu(x,y,items){
-    shut?.(); const back=document.activeElement, m=el('div',{class:'menu',role:'menu'},items.map(([t,go,off])=>el('button',{role:'menuitem',disabled:!!off,onclick:()=>{ shut(); go(); }},t)));
+    shut?.(); const back=document.activeElement, m=el('div',{class:'menu',role:'menu'},items.map(([t,go,off,key])=>el('button',{role:'menuitem',disabled:!!off,onclick:()=>{ shut(); go(); }},el('span',{},t),key?el('kbd',{},key):null)));
     const away=e=>{ if(!m.contains(e.target)) shut(); }, keys=e=>{ const b=[...m.querySelectorAll('button:enabled')], i=b.indexOf(document.activeElement); e.stopPropagation(); if(e.key==='Escape'||e.key==='Tab'){ e.preventDefault(); shut(); back?.focus?.({preventScroll:true}); } else if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); b[(i+(e.key==='ArrowDown'?1:-1)+b.length)%b.length]?.focus(); } };
     shut=()=>{ m.remove(); removeEventListener('pointerdown',away,true); removeEventListener('blur',shut); shut=null; };
     document.body.append(m); m.style.left=Math.max(4,Math.min(x,innerWidth-m.offsetWidth-6))+'px'; m.style.top=Math.max(4,Math.min(y,innerHeight-m.offsetHeight-6))+'px';
     m.addEventListener('keydown',keys); m.addEventListener('contextmenu',e=>e.preventDefault()); addEventListener('pointerdown',away,true); addEventListener('blur',shut); m.querySelector('button:enabled')?.focus({preventScroll:true});
+  }
+  // ---- racks: a copy goes into the chain, so changing it there leaves the saved one alone
+  function addRack(F,r){ const c=cleanRack({...r,id:'',on:true}); F.push(c); openFx=c.id; openIn=null; App.commit(); if(Cut.on) tab='effects'; draw(); $('F-'+c.id+'-open')?.scrollIntoView({block:'nearest'}); return c; }
+  const rackTiles=make=>[...(App.racks.length?[el('h2',{},'Yours'),el('div',{class:'pics small'},App.racks.map(r=>el('div',{class:'mine'},make(r.id,r,rackStills[r.id]),el('button',{class:'btn',id:'rack-del-'+r.id,'aria-label':'Delete '+r.name+' from your racks',onclick:()=>App.forgetRack(r.id)},'Delete'))))]:[]),
+    ...RACK_GROUPS.flatMap(([g,n])=>[el('h2',{},n),el('div',{class:'pics small'},RACKS.map((r,i)=>{ if(r.group!==g) return null; const b=make(i,r,rackStills[i]); b.title=r.note; return b; }))])];
+  // Ask for one line of text where the pointer is.
+  function ask(x,y,label,was,go){
+    shut?.(); const back=document.activeElement, inp=el('input',{class:'field',id:'ask',type:'text',value:was,'aria-label':label}), m=el('form',{class:'menu ask',onsubmit:e=>{ e.preventDefault(); const v=inp.value; shut(); go(v); }},el('label',{for:'ask'},label),inp);
+    const away=e=>{ if(!m.contains(e.target)) shut(); }; shut=()=>{ m.remove(); removeEventListener('pointerdown',away,true); shut=null; back?.focus?.({preventScroll:true}); };
+    m.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Escape'||e.key==='Tab'){ e.preventDefault(); shut(); } });
+    document.body.append(m); m.style.left=Math.max(4,Math.min(x,innerWidth-m.offsetWidth-6))+'px'; m.style.top=Math.max(4,Math.min(y,innerHeight-m.offsetHeight-6))+'px'; addEventListener('pointerdown',away,true); inp.focus(); inp.select();
   }
   let group='all'; const GROUPS=[['all','All'],['trail','Light trails'],['light','Lights'],['space','Space'],['film','Film-makers'],['mine','Yours']];
   const reelPics=ok=>REELS.map((r,i)=>ok(r)?pic('reel-'+i,r.name,stills['reel:'+i],App.current==='reel:'+i,()=>App.load('reel:'+i)):null).filter(Boolean);
@@ -133,18 +144,30 @@ const UI = (() => {
           P.layers.push(cleanLayer({scene:left[Math.random()*left.length|0],p:{level:.6},seed:Math.random()*300})); openLayer=P.layers.length-1; picking=true; App.commit(); draw(); }},P.layers.length>=4?'Four layers is the limit':'Add a layer'))];
     },
     effects(){                               // the ones in use, in order, then pictures of the rest to add
-      const F=cx().patch.fx, used=F.filter(f=>f.on||kept.has(f)), rest=Object.keys(EFFECTS).filter(id=>!used.some(f=>f.id===id));
-      const mv=(f,d)=>()=>{ const to=used[used.indexOf(f)+d]; F.splice(F.indexOf(f),1); F.splice(F.indexOf(to)+(d>0?1:0),0,f); App.commit(); draw(); };
+      const F=cx().patch.fx, used=F.filter(f=>f.on||f.fx||kept.has(f)), rest=Object.keys(EFFECTS).filter(id=>!used.some(f=>f.id===id)), singles=used.filter(f=>!f.fx&&f.on);
+      const mv=(list,seen,f,d)=>()=>{ const to=seen[seen.indexOf(f)+d]; list.splice(list.indexOf(f),1); list.splice(list.indexOf(to)+(d>0?1:0),0,f); App.commit(); draw(); };
+      const acts=(list,seen,f,uid,...more)=>el('div',{class:'acts'},el('button',{class:'btn',id:uid+'-up',disabled:f===seen[0],onclick:mv(list,seen,f,-1)},'Move up'),el('button',{class:'btn',id:uid+'-down',disabled:f===seen.at(-1),onclick:mv(list,seen,f,1)},'Move down'),more);
+      const unit=(f,uid,isOpen,press,kids)=>el('section',{class:'unit'+(f.on?' on':'')+(f.fx?' rack':'')},
+        el('div',{class:'head'},
+          el('button',{class:'sw',id:uid+'-on',role:'switch','aria-checked':String(f.on),'aria-label':fxName(f),title:f.on?'Switch off for a moment':'Switch on',onclick:()=>{ f.on=!f.on; kept.add(f); App.commit(); draw(); }}),
+          el('button',{class:'name',id:uid+'-open','aria-expanded':String(isOpen),onclick:press},el('span',{},fxName(f)),f.fx?el('i',{},f.fx.length===1?'1 effect':`${f.fx.length} effects`):null,chevron())),
+        isOpen?el('div',{class:'in'},kids()):null);
+      const inside=r=>r.fx.map(f=>{ const key=r.id+'/'+f.id, uid='F-'+r.id+'-'+f.id; return unit(f,uid,openIn===key,()=>{ openIn=openIn===key?null:key; draw(); },()=>[fxParams(f).map(s=>control(f,s,uid)),
+        acts(r.fx,r.fx,f,uid,el('button',{class:'btn',id:uid+'-del',onclick:()=>{ r.fx.splice(r.fx.indexOf(f),1); App.commit(); draw(); }},'Remove'))]); });
+      const one=f=>{ const uid='F-'+f.id, press=()=>{ openFx=openFx===f.id?null:f.id; draw(); };
+        if(!f.fx) return unit(f,uid,openFx===f.id,press,()=>[fxParams(f).map(s=>control(f,s,uid)),acts(F,used,f,uid,el('button',{class:'btn',id:uid+'-del',onclick:()=>{ f.on=false; kept.delete(f); delete f.a; App.commit(); draw(); }},'Remove'))]);
+        const name=el('input',{class:'field',id:uid+'-name',type:'text',maxlength:60,'aria-label':'Name of this rack',value:f.name,onchange:e=>{ f.name=e.target.value.trim()||f.name; App.commit(); draw(); }}), left=Object.keys(EFFECTS).filter(id=>!f.fx.some(q=>q.id===id));
+        return unit(f,uid,openFx===f.id,press,()=>[control(f,RACK_PARAMS[0],uid),inside(f),
+          el('select',{id:uid+'-add',class:'more','aria-label':'Add an effect to this rack',onchange:e=>{ const id=e.target.value; if(!id) return; f.fx.push(oneFx({id,on:true})); openIn=f.id+'/'+id; App.commit(); draw(); }},el('option',{value:''},'Add an effect to this rack'),left.map(id=>el('option',{value:id},EFFECTS[id].name))),
+          el('form',{class:'acts',onsubmit:e=>{ e.preventDefault(); f.name=name.value.trim()||f.name; App.commit(); App.saveRack(f); }},name,el('button',{class:'btn',id:uid+'-save'},'Save rack')),
+          acts(F,used,f,uid,el('button',{class:'btn',id:uid+'-del',onclick:()=>{ F.splice(F.indexOf(f),1); App.commit(); draw(); }},'Remove'))]); };
       return [used.length>1?el('p',{class:'hint'},'The picture runs through these from top to bottom.'):null,
-        ...used.map((f,i)=>{ const E=EFFECTS[f.id], open=openFx===f.id, uid='F-'+f.id;
-          return el('section',{class:'unit'+(f.on?' on':'')},
-            el('div',{class:'head'},
-              el('button',{class:'sw',id:uid+'-on',role:'switch','aria-checked':String(f.on),'aria-label':E.name,title:f.on?'Switch off for a moment':'Switch on',onclick:()=>{ f.on=!f.on; kept.add(f); App.commit(); draw(); }}),
-              el('button',{class:'name',id:uid+'-open','aria-expanded':String(open),onclick:()=>{ openFx=open?null:f.id; draw(); }},E.name,chevron())),
-            open?el('div',{class:'in'},E.params.map(s=>control(f,s,uid)),
-              el('div',{class:'acts'},el('button',{class:'btn',id:uid+'-up',disabled:i===0,onclick:mv(f,-1)},'Move up'),el('button',{class:'btn',id:uid+'-down',disabled:i===used.length-1,onclick:mv(f,1)},'Move down'),el('button',{class:'btn',id:uid+'-del',onclick:()=>{ f.on=false; kept.delete(f); delete f.a; App.commit(); draw(); }},'Remove'))):null); }),
-        el('h2',{},'Add an effect'),
-        el('div',{class:'pics small'},rest.map(id=>{ const b=pic('F-add-'+id,EFFECTS[id].name,fxStills[id],false,()=>{ const f=F.find(f=>f.id===id); f.on=true; openFx=id; App.commit(); draw(); $('F-'+id+'-open')?.scrollIntoView({block:'nearest'}); }); b.removeAttribute('aria-pressed'); return b; }))];
+        ...used.map(one),
+        singles.length>1?el('div',{class:'acts'},el('button',{class:'btn',id:'make-rack',onclick:()=>{      // the single effects in use become one rack, automation and all
+          const r=cleanRack({name:'My rack',fx:singles}); F.splice(F.indexOf(singles[0]),0,r); singles.forEach(f=>{ f.on=false; kept.delete(f); delete f.a; }); openFx=r.id; openIn=null; App.commit(); draw(); const n=$('F-'+r.id+'-name'); n?.scrollIntoView({block:'nearest'}); n?.focus({preventScroll:true}); n?.select(); }},'Group these into a rack')):null,
+        el('h2',{},'Add'),chips('Add',[['fx','Effects'],['racks','Racks']],adding,v=>{ adding=v; draw(); },'adding'),
+        ...(adding==='fx'?[el('div',{class:'pics small',style:'margin-top:8px'},rest.map(id=>{ const b=pic('F-add-'+id,EFFECTS[id].name,fxStills[id],false,()=>{ const f=F.find(f=>f.id===id); f.on=true; openFx=id; App.commit(); draw(); $('F-'+id+'-open')?.scrollIntoView({block:'nearest'}); }); b.removeAttribute('aria-pressed'); return b; }))]
+          :rackTiles((k,r,still)=>{ const b=pic('F-rack-'+k,r.name,still,false,()=>addRack(F,r)); b.removeAttribute('aria-pressed'); return b; }))];
     },
     movement(){
       const bpm=el('input',{class:'field',id:'bpm',type:'number',min:30,max:300,step:'any',value:+App.set.bpm.toFixed(1),onchange:e=>{ const v=+e.target.value; if(v>=30&&v<=300) App.set.bpm=v; else e.target.value=App.set.bpm; App.commit(); }});
@@ -220,6 +243,6 @@ const UI = (() => {
     $('close').onclick=()=>toggle(false); $('open').onclick=()=>{ toggle(true); $('tab-'+tab).focus({preventScroll:true}); };
   }
   function title(p){ $('reelName').textContent=p.name; $('reelNote').textContent=p.note; }
-  return {init,draw,mode,go,scope,views,choice,control,menu,fxStills,showFx(id){ openFx=id; openLink=null; tab='effects'; draw(); $('F-'+id+'-open')?.scrollIntoView({block:'nearest'}); },kit:{el,svg,slider,chips,pic,frac,unfrac,show},music,tickNow,toggle,say,title,stills,sceneStills,fresh(){ openLayer=0; picking=false; openLink=null; },
+  return {init,draw,mode,go,scope,views,choice,control,menu,ask,addRack,rackTiles,fxStills,rackStills,showFx(id){ openFx=id; openLink=null; tab='effects'; draw(); $('F-'+id+'-open')?.scrollIntoView({block:'nearest'}); },kit:{el,svg,slider,chips,pic,frac,unfrac,show},music,tickNow,toggle,say,title,stills,sceneStills,fresh(){ openLayer=0; picking=false; openLink=null; },
     get state(){ return Cut.on?{tab:liveTab,open:mode.open}:{tab,open:!$('panel').hidden}; }, set state(s){ if(TABS.some(t=>t[0]===s?.tab)) tab=s.tab; if(s?.open) toggle(true); }};
 })();

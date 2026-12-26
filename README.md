@@ -7,6 +7,7 @@ Slow vintage film visuals for the browser that can follow live music, with a tim
 - `js/scenes-light.js` lights and grainy animation: city bokeh, night road, projector beam, neon, sand, charcoal and so on
 - `js/scenes-trails.js` long exposures with a moving camera: neon swooshes, whip pans, zoom bursts, tunnel lamps, lens ghosts
 - `js/effects.js` effects, palettes, film stocks, and the engine's internal passes
+- `js/racks.js` racks: 20 ready-made chains of effects
 - `js/patch.js` the reel format, movers, `SOURCES` (things that can move a control) and the default music reactions
 - `js/reels.js` built-in reels
 - `js/ear.js` live listening: loudness, bass, mids, highs, hits, plus the waveform and spectrum the pictures can draw
@@ -29,15 +30,27 @@ Press Timeline. Reels, single pictures, and your own videos, photos and songs go
 - `js/sound.js` measures songs ahead of time, plays them, mixes them for export
 - `js/timeline.js` tracks, clips, toolbar and the panel's timeline views
 - `js/lanes.js` automation: lanes under a track where any control is drawn over time
+- `js/area.js` highlighted time, the marker, copy and paste, and the commands behind the keys
 - `js/export.js` draws every frame in full and encodes it
 - `js/vendor/mediabunny.min.js` third-party MP4 writer (mediabunny 1.66.8, MPL-2.0), loaded only when exporting
 
 **Rules worth keeping:** a frame depends only on its place in the film, never on how you got there, so preview and export match.
 Times are in beats, except how far into a sound file a clip starts, which is in seconds. A clip holds an ordinary reel, so new pictures and effects work on the timeline by themselves.
 
-**Automation:** press A, or the small line button on a track. Choose what and which control, then click to add a point. Drag a point to move it, drag the line to lift
-a stretch, double-click a point to delete it, press B to draw freehand, hold Alt to ignore the grid. Each effect also has an Off/On lane.
-In the panel, right-click a slider and choose Automate this. Automation on a clip moves with the clip; on a track or the whole film it stays put.
+**Working like Ableton Live:** the mouse and keys follow Live's Arrangement. The full list of keys is on the Film tab.
+
+- A clip moves by its title bar and is trimmed at the ends of it. Dragging anywhere below the title bar, or in empty space, highlights time, across as many rows as you like.
+- Ctrl X, C, V, D, E, L and Delete work on what is highlighted, or on the chosen clip. Pasting and duplicating replace what was there. Dragging a clip over another still dissolves between them.
+- Space plays from the blue marker, Shift Space carries on from where it stopped.
+- Ctrl T is kept by the browser for its own tabs, so use Add a track. It will work in a desktop app.
+
+**Automation:** press A, or U for one track. Click the line to add a point, or double-click anywhere. Click a point to delete it. Drag just beside the line to move a stretch, Alt-drag to bend it,
+Alt double-click to straighten it. Drag the background to highlight, then copy, paste or duplicate it, also onto a different control. The small squares round a highlight stretch, squash and tilt it. Right-click for shapes and exact values.
+Automation on a clip moves with the clip; on a track or the whole film it stays put, like Live with Lock Envelopes on. The Ctrl Shift commands (duplicate, delete, copy time) move all of it.
+
+**Racks:** Add, then Racks. Drag one onto a track. Under Effects a rack opens to show its Amount and everything inside; change it, name it and press Save rack to keep it with yours.
+Group these into a rack turns the single effects in use into one. Everything in a rack can be automated. In the data a rack sits in `fx` among the single effects and has its own `fx`; use `flatFx`, `fxParams` and `fxName` rather than assuming `EFFECTS[f.id]`.
+To add a built-in one, add an entry to `RACKS` in `racks.js`.
 
 **Films:** Save a copy writes one `.grains` file with your videos and songs inside. Exporting needs Chrome or Edge.
 

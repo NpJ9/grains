@@ -5,16 +5,16 @@ const App = (() => {
   const DEF={pace:1,light:0,age:1,move:1,fps:24,detail:0,cycle:0,bpm:90,react:1,smooth:.45,sens:1};
   const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
-  const src={}, phases=[0,.3,.6,0], layerPhase=new Map(), fxClock=new Map();
-  const A={ patch:null, set:{...DEF}, mine:[], current:'reel:0', src, phases, paused:calm };
-  const env=A.env={t:20,frame:0,src,get move(){return A.set.move;},get age(){return A.set.age;},get react(){return Ear.on?A.set.react:0;},clock:f=>fxClock.has(f.id)?fxClock.get(f.id):env.t*(f.p.speed??1),phase:l=>layerPhase.get(l.id)??l.seed};
+  const src={}, phases=[0,.3,.6,0], layerPhase=new Map(), fxClock=new WeakMap();
+  const A={ patch:null, set:{...DEF}, mine:[], racks:[], current:'reel:0', src, phases, paused:calm };
+  const env=A.env={t:20,frame:0,src,get move(){return A.set.move;},get age(){return A.set.age;},get react(){return Ear.on?A.set.react:0;},clock:f=>fxClock.has(f)?fxClock.get(f):env.t*(f.p.speed??1),phase:l=>layerPhase.get(l.id)??l.seed};
   MOVERS.forEach((_,i)=>SOURCES['m'+(i+1)]={name:()=>`${i+1} ${SHAPES[(Cut.on?Cut.target():A.patch).movers[i].shape]}`,get:()=>wave(A.patch.movers[i].shape,phases[i],i*50)});
 
   // ---- history and storage
   const past=[]; let lastSaved='', dirty=true;
   const pack=p=>({name:p.name,note:p.note,layers:p.layers.map(({id,...l})=>l),fx:p.fx,movers:p.movers});
   const snap=()=>JSON.stringify([A.current,pack(A.patch)]);
-  const persist=()=>store.put({set:A.set,mine:A.mine,current:A.current,patch:pack(A.patch)});
+  const persist=()=>store.put({set:A.set,mine:A.mine,racks:A.racks,current:A.current,patch:pack(A.patch)});
   // On the timeline these belong to the film, not the live reel.
   A.touch=()=>{ if(Cut.on) return Cut.touch(); dirty=true; };
   A.commit=()=>{ if(Cut.on){ persist(); return Cut.commit(); } dirty=true; const s=snap(); if(s!==lastSaved){ if(lastSaved) past.push(lastSaved); if(past.length>80) past.shift(); lastSaved=s; const u=$('undo'); if(u) u.disabled=!past.length; } persist(); };
@@ -53,6 +53,11 @@ const App = (() => {
     const key=Date.now().toString(36); A.mine.push({key,name:p.name,patch:structuredClone(p)}); A.patch.name=p.name; A.patch.note=p.note; A.current='mine:'+key; UI.title(p);
     A.commit(); jobs.push(['mine:'+key]); UI.draw(); UI.say(persist()?`Saved ${p.name}`:'Saved until you close this page. This browser is not keeping data.'); };
   A.forget=key=>{ const i=A.mine.findIndex(r=>r.key===key); if(i<0) return; const [r]=A.mine.splice(i,1); persist(); UI.draw(); UI.say(`Deleted ${r.name}`); };
+  // Racks you have saved: just the effects and how they are set, without anything drawn on a timeline.
+  A.saveRack=(r,name)=>{ const bare=({a,...f})=>f, c=cleanRack({...bare(r),id:'',name:name||r.name,on:true,fx:r.fx.map(bare)}), i=A.racks.findIndex(q=>q.name===c.name); if(i>=0) A.racks[i]=c; else A.racks.push(c);
+    jobs.push(['rack:'+c.id]); UI.draw(); UI.say(persist()?`Saved ${c.name}. It is under Racks.`:'Saved until you close this page. This browser is not keeping data.'); };
+  A.forgetRack=id=>{ const i=A.racks.findIndex(r=>r.id===id); if(i<0) return; const [r]=A.racks.splice(i,1); persist(); UI.draw(); UI.say(`Deleted ${r.name} from your racks`); };
+  A.findRack=k=>typeof k==='number'?RACKS[k]:A.racks.find(r=>r.id===k);
   A.copy=()=>{ const t=JSON.stringify(pack(A.patch),(k,v)=>typeof v==='number'?+v.toFixed(4):v); (navigator.clipboard?.writeText(t)??Promise.reject()).then(()=>UI.say('Settings copied'),()=>{ $('load-code').value=t; $('load-code').select(); UI.say('Copy the selected text'); }); };
   A.paste=t=>{ let o; try{ o=JSON.parse(t); }catch{} if(!Array.isArray(o?.layers)) return UI.say('That text is not a Grains reel'); use(o,'pasted'); };
 
@@ -83,11 +88,11 @@ const App = (() => {
   function doJob(now){
     if(later.length&&engine.busy()<4) engine.want(later.shift());
     if(!jobs.length||now<jobAt||fade>0) return; jobAt=now+90;
-    const [k]=jobs[0], scene=k.startsWith('scene:')&&k.slice(6), fx=k.startsWith('fx:')&&k.slice(3);
-    const raw=fx?FX_SAMPLE(fx):scene?{layers:[{scene,seed:40}],fx:['hal','grain'].map(id=>({id,on:true,p:{glow:.7,amt:.3}}))}:find(k);
+    const [k]=jobs[0], scene=k.startsWith('scene:')&&k.slice(6), fx=k.startsWith('fx:')&&k.slice(3), rk=k.startsWith('rack:')&&k.slice(5), rack=rk&&A.findRack(isRackId(rk)?rk:+rk);
+    const raw=rack?{...FX_SAMPLE(''),fx:[{...rack,id:'',on:true}]}:fx?FX_SAMPLE(fx):scene?{layers:[{scene,seed:40}],fx:['hal','grain'].map(id=>({id,on:true,p:{glow:.7,amt:.3}}))}:find(k);
     if(!raw) return void jobs.shift();
     const p=cleanPatch(raw), need=engine.keysFor(p); if(!engine.asked(need)||!engine.all(need)){ jobs.push(jobs.shift()); return; }
-    jobs.shift(); const url=engine.still(p,stillEnv(),240,135,fx==='echo'?14:0); if(fx) UI.fxStills[fx]=url; else if(scene) UI.sceneStills[scene]=url; else UI.stills[k]=url;
+    jobs.shift(); const url=engine.still(p,stillEnv(),240,135,fx==='echo'||rack&&rack.fx.some(f=>f.id==='echo')?14:0); if(rk) UI.rackStills[rk]=url; else if(fx) UI.fxStills[fx]=url; else if(scene) UI.sceneStills[scene]=url; else UI.stills[k]=url;
     const id=k.startsWith('reel:')?'reel-'+k.slice(5):null, slot=id&&$(id)?.querySelector('i');
     if(slot){ const im=new Image(); im.alt=''; im.src=url; slot.replaceWith(im); } else if(!jobs.length&&!$('panel').contains(document.activeElement)) UI.draw();
   }
@@ -108,7 +113,7 @@ const App = (() => {
       for(const k in SOURCES) src[k]=SOURCES[k].get();
       Ear.tick(dt,A.set.smooth,A.set.sens); engine.listen(Ear.data);
       const push=1+env.react*(.9*(src.level||0)+.5*(src.hit||0));   // music hurries the film along
-      for(const f of A.patch.fx){ const s=EFFECTS[f.id].params.find(s=>s.k==='speed'); if(s) fxClock.set(f.id,env.clock(f)+dt*live(f,s,src,env)); }
+      for(const f of flatFx(A.patch.fx)){ const s=fxParams(f).find(s=>s.k==='speed'); if(s) fxClock.set(f,env.clock(f)+dt*live(f,s,src,env)); }
       for(const l of A.patch.layers){ const s=LAYER_PARAMS.find(s=>s.k==='speed'); layerPhase.set(l.id,(layerPhase.get(l.id)??l.seed)+dt*live(l,s,src,env)*A.set.pace*push); }
       if(A.set.cycle&&now-lastChange>A.set.cycle*60000){ lastChange=now; A.step(1); }
     }
@@ -150,6 +155,7 @@ const App = (() => {
     for(const k in DEF) if(typeof s.set?.[k]==='number'&&isFinite(s.set[k])) A.set[k]=s.set[k];
     if(![12,18,24,30,60].includes(A.set.fps)) A.set.fps=24; A.set.bpm=clamp(A.set.bpm,30,300);
     A.mine=(Array.isArray(s.mine)?s.mine:[]).filter(r=>r&&r.key&&r.patch).map(r=>({key:String(r.key),name:String(r.name||'Untitled reel').slice(0,60),patch:r.patch}));
+    A.racks=(Array.isArray(s.racks)?s.racks:[]).slice(0,200).map(cleanRack);
     UI.init(); Timeline.init(); hands();
     try{ engine=A.engine=new Engine(cv); }catch{ $('reelNote').textContent='This browser has no WebGL 2, which the film needs. Try a current Chrome, Edge, Firefox or Safari.'; $('bar').querySelector('nav').hidden=true; return; }
     for(let i=0;i<70;i++) Ear.tick(1/24,.5,1); engine.listen(Ear.data);
@@ -157,7 +163,7 @@ const App = (() => {
     const cur=typeof s.current==='string'?s.current:'reel:0';
     use(s.patch||REELS[0],cur).then(()=>{
       prepare();
-      jobs.push(...REELS.map((_,i)=>['reel:'+i]),...Object.keys(EFFECTS).map(k=>['fx:'+k]),...PICTURES().map(k=>['scene:'+k]),...A.mine.map(r=>['mine:'+r.key]));
+      jobs.push(...REELS.map((_,i)=>['reel:'+i]),...Object.keys(EFFECTS).map(k=>['fx:'+k]),...RACKS.map((_,i)=>['rack:'+i]),...A.racks.map(r=>['rack:'+r.id]),...PICTURES().map(k=>['scene:'+k]),...A.mine.map(r=>['mine:'+r.key]));
     });
     if(calm){ A.pause(true); UI.say('Paused, because this device asks for less motion'); }
     if(hot.ui) UI.state=hot.ui;
@@ -167,6 +173,6 @@ const App = (() => {
 })();
 {
   const hot=window.claude?.hot;
-  hot?.snapshot?.(()=>({set:App.set,mine:App.mine,current:App.current,patch:App.patch,ui:UI.state}));
+  hot?.snapshot?.(()=>({set:App.set,mine:App.mine,racks:App.racks,current:App.current,patch:App.patch,ui:UI.state}));
   if(hot?.ready) hot.ready(d=>App.start(d||{})); else App.start(hot?.data||{});
 }

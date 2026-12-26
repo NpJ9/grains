@@ -2,7 +2,7 @@
 // A frame depends only on its place in the film, so playing, scrubbing and exporting all show the same picture.
 const Cut = (() => {
   const $=id=>document.getElementById(id), STEP=1/24, SPEED=LAYER_PARAMS.find(s=>s.k==='speed'), OFFS=[0,.3,.6,0];
-  let film=null, sel={kind:'film'}, T=0, playing=false, on=false, busy=false, dirty=true, shown=null, scale=1, engine=null, cv=null;
+  let film=null, sel={kind:'film'}, T=0, mark=0, playing=false, on=false, busy=false, dirty=true, shown=null, scale=1, engine=null, cv=null;
   const eardata=new Uint8Array(Ear.W*Ear.H);
   const bs=()=>60/film.bpm;                 // seconds in a beat
 
@@ -56,12 +56,12 @@ const Cut = (() => {
   }
   function freeSlot(k){ const s=slots.get(k); if(!s) return; slots.delete(k); if(s.el){ s.el.onseeked=null; s.el.pause(); s.el.removeAttribute('src'); s.el.load(); } if(s.tex) engine.gl.deleteTexture(s.tex); }
   const owns=c=>c.patch.layers.filter(l=>l.on&&SCENES[l.scene].own);
-  const active=beat=>film.tracks.filter(t=>t.on).flatMap(t=>t.clips.filter(c=>beat>=c.start&&beat<c.start+c.len));
+  const active=beat=>lit(film).flatMap(t=>t.clips.filter(c=>!c.off&&beat>=c.start&&beat<c.start+c.len));
   const want=(s,c,l,beat)=>{ const d=s.el.duration||1, t=envFor(c,null,beat).phase(l); return clamp(((t%d)+d)%d,0,Math.max(0,d-.02)); };
   const take=s=>{ if(s.el&&s.el.readyState>=2&&!s.el.seeking&&(s.at!==s.el.currentTime||!s.tex)){ engine.upload(s,s.el,s.el.videoWidth,s.el.videoHeight); s.at=s.el.currentTime; } };
   function rollMedia(beat){                  // while watching: let videos play, and correct them when they drift
     const soon=playing?2/bs():0, here=active(beat);
-    for(const t of film.tracks) for(const c of t.clips){ if(!t.on||beat<c.start-soon||beat>=c.start+c.len) continue;
+    for(const t of lit(film)) for(const c of t.clips){ if(c.off||beat<c.start-soon||beat>=c.start+c.len) continue;
       for(const l of owns(c)){ const s=slot(c,l); if(!s?.el||s.el.readyState<1) continue;
         const inside=here.includes(c), w=want(s,c,l,Math.max(beat,c.start)), e=s.el;
         if(playing&&inside){ const v=live(l,SPEED,{},{move:0,age:1,react:0,when:beat-c.start+c.lead})*c.pace;
@@ -88,9 +88,9 @@ const Cut = (() => {
   function paint(beat){
     if(!['p:mix','p:copy','p:blend','p:out'].every(k=>engine.ready(k))) return false;
     Sound.picture(film,beat*bs(),eardata); engine.listen(eardata);
-    const rig=engine.begin(), fe=envFor(null,null,beat); let acc=rig.f1, alt=rig.f2, under=false;
-    for(let i=film.tracks.length-1;i>=0;i--){ const t=film.tracks[i]; if(!t.on) continue;
-      const here=t.clips.filter(c=>beat>=c.start&&beat<c.start+c.len).sort((a,b)=>a.start-b.start); if(!here.length) continue;
+    const rig=engine.begin(), shown_=lit(film), fe=envFor(null,null,beat); let acc=rig.f1, alt=rig.f2, under=false;
+    for(let i=film.tracks.length-1;i>=0;i--){ const t=film.tracks[i]; if(!shown_.includes(t)) continue;
+      const here=t.clips.filter(c=>!c.off&&beat>=c.start&&beat<c.start+c.len).sort((a,b)=>a.start-b.start); if(!here.length) continue;
       let pic=null, cover=0, a=rig.t1, b=rig.t2;
       here.forEach((c,n)=>{ const w=weight(c,here.slice(0,n),beat), e=envFor(c,t,beat), p=engine.chain(c.patch.fx,engine.compose(c.patch,rig,e),rig,e), all=w+cover*(1-w);
         if(here.length===1) pic=p; else { if(!n) engine.wipe(a); engine.draw('p:mix',b,[a,p],{uP:[0,all>0?w/all:0]}); [a,b]=[b,a]; pic=a; } cover=all; });
@@ -101,7 +101,7 @@ const Cut = (() => {
     engine.end(out,fe.frame,2**(live(film,FILM_PARAMS[0],fe.src,{...fe,react:0})+.15*reacting*fe.src.hit)*1.1); return true;
   }
   const keysOf=()=>{ const k=new Set(['p:mix']); film.tracks.forEach(t=>{ t.clips.forEach(c=>engine.keysFor(c.patch).forEach(q=>k.add(q))); engine.keysFor({layers:[],fx:t.fx}).forEach(q=>k.add(q)); }); engine.keysFor({layers:[],fx:film.fx}).forEach(q=>k.add(q)); return [...k]; };
-  const echoing=beat=>[film.fx,...film.tracks.filter(t=>t.on).map(t=>t.fx),...active(beat).map(c=>c.patch.fx)].some(l=>l.some(f=>f.on&&EFFECTS[f.id].history));
+  const echoing=beat=>[film.fx,...lit(film).map(t=>t.fx),...active(beat).map(c=>c.patch.fx)].some(l=>flatFx(l).some(f=>f.on&&EFFECTS[f.id]?.history));
   const beatOf=f=>f/film.fps/bs(), frameOf=beat=>Math.floor(beat*bs()*film.fps+1e-4);
 
   // ---- picture size: the film's own shape, fitted into the window
@@ -116,8 +116,11 @@ const Cut = (() => {
   // ---- clock
   let prev=0, slow=0, seen=0, now_=null;
   function sound(){ if(playing) Sound.play(film,T*bs()); }
-  function play(v=!playing){ if(busy||v===playing) return; if(v&&T>=filmEnd(film)-1e-6) T=0; playing=v; if(v){ sound(); seen=0; } else { Sound.stop(); dirty=true; } Timeline.state(); }
-  function seek(beat){ T=Math.max(0,beat); now_=null; dirty=true; engine?.forget(); if(playing) sound(); Timeline.playhead(T); }
+  // Playing starts from the marker, or carries on from where it stopped if cont is set.
+  function play(v=!playing,cont){ if(busy||v===playing) return; if(v){ const from=cont?T:mark; if(from!==T){ T=from; now_=null; engine?.forget(); } if(T>=filmEnd(film)-1e-6) T=0; } playing=v; if(v){ sound(); seen=0; } else { Sound.stop(); dirty=true; } Timeline.state(); }
+  // place moves the marker; the picture follows unless it is playing or told to stay
+  function place(beat,stay){ mark=Math.max(0,beat); if(playing||stay) Timeline.playhead(T,true); else seek(mark); }
+  function seek(beat){ T=mark=Math.max(0,beat); now_=null; dirty=true; engine?.forget(); if(playing) sound(); Timeline.playhead(T); }
   function tick(now){
     if(busy) return;
     if(playing){
@@ -155,7 +158,7 @@ const Cut = (() => {
   const keep=()=>{ clearTimeout(saveT); saveT=setTimeout(()=>Vault.put('film','now',last),400); };
   function commit(){ const s=pack(), was=soundSig; sense(); if(s!==last){ if(last) past.push(last); if(past.length>120) past.shift(); ahead.length=0; last=s; keep(); if(playing&&was!==soundSig) sound(); } Timeline.draw(); }
   const touch=()=>{ sense(); Timeline.curves(); };
-  function back(s,to){ if(!s) return false; to.push(last); last=s; const f=film; film=cleanFilm(JSON.parse(s)); if(f.bpm!==film.bpm) T=T*film.bpm/f.bpm; sense(); keep(); if(playing) sound(); resize(); Timeline.draw(); UI.draw(); return true; }
+  function back(s,to){ if(!s) return false; to.push(last); last=s; const f=film; film=cleanFilm(JSON.parse(s)); if(f.bpm!==film.bpm){ T*=film.bpm/f.bpm; mark*=film.bpm/f.bpm; } sense(); keep(); if(playing) sound(); resize(); Timeline.draw(); UI.draw(); return true; }
   const undo=()=>back(past.pop(),ahead)||UI.say('Nothing to undo'), redo=()=>back(ahead.pop(),past)||UI.say('Nothing to redo');
 
   // ---- curves drawn on the timeline
@@ -168,23 +171,25 @@ const Cut = (() => {
   function add(item,where={}){               // item: {patch} or {scene} or {file}; where: {track,start}, or nothing for the playhead
     const info=item.file&&film.files.find(f=>f.id===item.file), dropped=where.start!==undefined;
     if(info&&(info.kind==='sound'||where.sound)){ const an=Sound.get(info.id); if(!an) return null;
-      const c={id:uid(),file:info.id,name:info.name.replace(/\.[^.]+$/,'').slice(0,60),start:0,len:an.buf.duration/bs(),lead:0,gain:1,in:0,out:0}; c.start=dropped?where.start:free(film.sound.clips,film.sound.clips.length?T:0,c.len); film.sound.clips.push(c); select('sound',c.id); commit(); UI.draw(); return c; }
+      const c={id:uid(),file:info.id,name:info.name.replace(/\.[^.]+$/,'').slice(0,60),start:0,len:an.buf.duration/bs(),lead:0,gain:1,in:0,out:0}; c.start=dropped?where.start:free(film.sound.clips,film.sound.clips.length?mark:0,c.len); film.sound.clips.push(c); select('sound',c.id); commit(); UI.draw(); return c; }
     const r=cur(), track=where.track||r.track||film.tracks.at(-1);
     const patch=cleanPatch(info?{name:info.name.replace(/\.[^.]+$/,''),layers:[{scene:'own',file:info.id}]}:item.scene?plain(item.scene):item.patch);
     const len=info?.kind==='video'&&info.dur?info.dur/bs():film.bar*(info?4:8);
-    const c={id:uid(),name:patch.name,start:0,len,lead:0,in:0,out:0,pace:1,patch}; c.start=dropped?where.start:free(track.clips,T,len);
-    track.clips.push(c); select('clip',c.id); commit(); if(!dropped&&c.start>T) T=c.start; if(!playing) seek(dropped?Math.max(c.start,Math.min(T,c.start+c.len-.01)):T); UI.draw(); return c;
+    const c={id:uid(),name:patch.name,start:0,len,lead:0,in:0,out:0,pace:1,patch}; c.start=dropped?where.start:free(track.clips,mark,len);
+    track.clips.push(c); select('clip',c.id); commit(); if(!playing) seek(dropped?Math.max(c.start,Math.min(T,c.start+c.len-.01)):c.start); UI.draw(); return c;
   }
   function remove(){ const r=cur(); if(r.kind==='film') return; if(r.kind==='clip') r.track.clips.splice(r.track.clips.indexOf(r.clip),1); else if(r.kind==='sound') film.sound.clips.splice(film.sound.clips.indexOf(r.clip),1); else { if(film.tracks.length<2) return UI.say('A film needs one track'); film.tracks.splice(film.tracks.indexOf(r.track),1); }
-    const what=r.kind==='track'?r.track.name:r.clip.name; select(r.kind==='clip'?'track':'film',r.track?.id); commit(); UI.draw(); UI.say(`Removed ${what}`); }
+    const what=r.kind==='track'?r.track.name:r.clip.name; select(r.kind==='clip'?'track':'film',r.track?.id); if(r.kind==='track') Area.clear(); commit(); UI.draw(); UI.say(`Removed ${what}`); }
   function addFx(id,where){                  // switch an effect on for a clip, a track or the whole film
     const r=where||cur(), list=r.kind==='clip'?r.clip.patch.fx:r.kind==='track'?r.track.fx:film.fx, f=list.find(f=>f.id===id); f.on=true;
     if(where) select(r.kind,r.clip?.id||r.track?.id); commit(); UI.showFx(id); UI.say(`${EFFECTS[id].name} added to ${r.kind==='clip'?r.clip.name:r.kind==='track'?r.track.name:'the whole film'}`); }
-  const copyOf=c=>({...structuredClone(c),id:uid()}), homeOf=r=>r.kind==='sound'?film.sound.clips:r.track.clips;
-  function duplicate(){ const r=cur(); if(!r.clip) return UI.say('Choose a clip first'); const c=copyOf(r.clip); c.start=r.clip.start+r.clip.len; homeOf(r).push(c); select(r.kind,c.id); commit(); UI.draw(); }
-  function split(){ const r=cur(), c=r.clip; if(!c) return UI.say('Choose a clip first'); const at=T-c.start; if(at<=.05||at>=c.len-.05) return UI.say('Put the playhead inside the clip first');
-    const d=copyOf(c); d.start=T; d.len=c.len-at; d.in=0; d.out=Math.min(c.out,d.len); d.lead=c.lead+(r.kind==='sound'?at*bs():at); c.len=at; c.out=0; c.in=Math.min(c.in,at); homeOf(r).push(d); select(r.kind,d.id); commit(); UI.draw(); }
-  function tempo(v){ v=clamp(v,30,300); if(!isFinite(v)||v===film.bpm) return; const k=v/film.bpm; film.sound.clips.forEach(c=>{ c.len*=k; c.in*=k; c.out*=k; }); film.bpm=v; T*=k; commit(); if(playing) sound(); }
+  function addRack(r,where){                 // a copy of a rack goes on the end of a clip's, a track's or the film's effects
+    const q=where||cur(); if(where){ Area.clear(); select(q.kind,q.clip?.id||q.track?.id); } UI.addRack(target().fx,r); UI.say(`${r.name} added to ${q.kind==='clip'?q.clip.name:q.kind==='track'?q.track.name:'the whole film'}`); }
+  const copyOf=c=>({...structuredClone(c),id:uid()});
+  // Cut a clip in two at beat x. The first part stays as it is, the rest is a new clip, added to list if there is one.
+  function halve(c,x,list,sound){ const at=x-c.start, d=copyOf(c); d.start=x; d.len=c.len-at; d.in=0; d.out=Math.min(c.out,d.len); d.lead=c.lead+(sound?at*bs():at); c.len=at; c.out=0; c.in=Math.min(c.in,at); list?.push(d); return d; }
+  function copyTrack(){ const t=cur().track; if(!t) return; if(film.tracks.length>=16) return UI.say('Sixteen tracks is the limit'); const d=structuredClone(t); d.id=uid(); delete d.solo; d.name=(t.name+' copy').slice(0,60); d.clips.forEach(c=>c.id=uid()); film.tracks.splice(film.tracks.indexOf(t)+1,0,d); select('track',d.id); commit(); UI.draw(); }
+  function tempo(v){ v=clamp(v,30,300); if(!isFinite(v)||v===film.bpm) return; const k=v/film.bpm; film.sound.clips.forEach(c=>{ c.len*=k; c.in*=k; c.out*=k; }); film.bpm=v; T*=k; mark*=k; commit(); if(playing) sound(); }
 
   // ---- files
   const kindOf=f=>/^video\//.test(f.type)||/\.(mp4|m4v|mov|webm|mkv)$/i.test(f.name)?'video':/^audio\//.test(f.type)||/\.(wav|mp3|m4a|aac|flac|ogg|opus|aiff?)$/i.test(f.name)?'sound':/^image\//.test(f.type)?'image':null;
@@ -236,7 +241,7 @@ const Cut = (() => {
     for(const f of Array.isArray(inside)?inside:[]){ if(!isId(f.id)) continue; const b=blob.slice(at,at+f.size,f.type); at+=f.size; if(!files.has(f.id)) await Vault.put('files',f.id,b); }
     await swap(film_); UI.say(`Opened ${film.name}`);
   }
-  async function swap(x){ play(false); [...slots.keys()].forEach(freeSlot); film=cleanFilm(x); sel={kind:'film'}; T=0; sense(); commit(); resize(); UI.draw(); await fetchFiles(); }
+  async function swap(x){ play(false); [...slots.keys()].forEach(freeSlot); film=cleanFilm(x); sel={kind:'film'}; T=mark=0; Area.clear(); sense(); commit(); resize(); UI.draw(); await fetchFiles(); }
   const blank=()=>({bpm:App.set.bpm,tracks:[{name:'Track 2',blend:1},{name:'Track 1',blend:0}]});
 
   // ---- coming and going
@@ -251,8 +256,8 @@ const Cut = (() => {
   function close(){ if(!on||busy) return; play(false); on=false; document.body.classList.remove('cutting'); $('dock').hidden=true; cv.removeAttribute('style'); UI.mode(false); engine.forget(); App.resize(); App.touch(); $('timeline').focus({preventScroll:true}); }
   addEventListener('pagehide',()=>{ if(film&&last) Vault.put('film','now',last); });
 
-  return {open,close,tick,resize,play,seek,select,cur,byId,trackOf,ctx,target,commit,touch,undo,redo,dropCurve,point,addFx,add,addFiles,remove,duplicate,split,tempo,newTrack,bundle,unbundle,
+  return {open,close,tick,resize,play,seek,select,cur,byId,trackOf,ctx,target,commit,touch,undo,redo,dropCurve,point,addFx,addRack,add,addFiles,remove,halve,copyTrack,place,tempo,newTrack,bundle,unbundle,
     clear:()=>swap(blank()),pics,files,paint,exactMedia,keysOf,beatOf,frameOf,echoing,resetSlots:()=>[...slots.keys()].forEach(freeSlot),
-    get on(){return on;},get film(){return film;},get T(){return T;},get playing(){return playing;},get busy(){return busy;},set busy(v){ busy=v; if(!v){ resize(); dirty=true; engine.forget(); } },
+    get on(){return on;},get film(){return film;},get T(){return T;},get mark(){return mark;},get playing(){return playing;},get busy(){return busy;},set busy(v){ busy=v; if(!v){ resize(); dirty=true; engine.forget(); } },
     get canUndo(){return past.length>0;},get canRedo(){return ahead.length>0;},lost(){ slots.forEach(s=>s.tex=null); [...slots.keys()].forEach(freeSlot); }};
 })();
