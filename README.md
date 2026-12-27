@@ -15,11 +15,12 @@ Slow vintage film visuals for the browser that can follow live music, with a tim
 - `js/engine.js` WebGL2 rendering, `js/ui.js` the panel on the right, `js/app.js` clock, saving and keys
 - `js/devices.js` the strip of modules along the bottom: every picture, effect, rack and mover with its dials, and the info box
 - `js/faces.js` the small drawing on each effect, `js/stills.js` the small pictures, kept between visits
-- `js/splash.js` the start screen and its 6 openings, `js/logos.js` the 10 logos
+- `js/splash.js` the start screen and its 13 openings, `js/logos.js` the names to choose from and the 20 logos, `js/letters.js` their lettering
 - `js/files.js` Save, Open, New, recent films and earlier versions, the same code for the browser and the app
 - `js/help.js` every explanation in the app: the info box and the Learn tab both read it. `js/learn.js` the Learn tab and its lessons
 
-**The start screen:** Continue, Make a music video, Play live or Open a film. Click the logo at the top left to come back to it. Change the logo and opening flicks through all of them: left and right for the logo, up and down for the opening.
+**The start screen:** Continue, Make a music video, Play live or Open a film. Click the logo at the top left to come back to it. Change the name, logo and opening flicks through all of them: left and right for the logo, up and down for the opening, Page Up and Page Down for the name.
+Any name can be typed in, and any logo can set it: `lay` in `logos.js` puts the lettering together from `letters.js`. Only the logo changes with the name; the rest of the app still says Grains.
 An opening is an ordinary picture (`SPLASHES` in `splash.js`) drawn by the same engine and effects as the film, with the logo as its file. It is compiled only when it is chosen. The choice is kept in `localStorage` as `grains.look`.
 
 **Speed:** the picture lowers its detail when the computer cannot keep up and raises it again afterwards (`Detail` in `engine.js`). Clips on the timeline are kept from one drawing to the next (`made` in `timeline.js`), and choosing one moves only the highlight (`mark`).
