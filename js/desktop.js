@@ -50,8 +50,6 @@ const Desktop = (() => {
     const k=e.key.toLowerCase(), c=e.ctrlKey||e.metaKey, sh=e.shiftKey; if(k==='f11'){ e.preventDefault(); if(!e.repeat) D.full(); return; } if(!c||e.altKey) return;
     const f=k==='s'?()=>Cut.on?save(sh):UI.say('Press Timeline first. A live reel is saved under Reels.'):k==='o'&&!sh?()=>open():k==='n'&&!sh?fresh:k==='r'&&sh?()=>{ if(Cut.on) UI.go('export'); }:k==='q'?D.quit:null;
     if(f){ e.preventDefault(); e.stopImmediatePropagation(); if(!e.repeat) f(); } },true);
-  // A film can be dropped anywhere, also on the live picture.
-  addEventListener('dragover',e=>e.preventDefault()); addEventListener('drop',e=>{ if(e.defaultPrevented) return; e.preventDefault(); const q=[...e.dataTransfer.files]; if(q.length===1&&/\.grains$/i.test(q[0].name)) drop(q[0]); });
 
   D.onOpen(open); D.onLeaving(async()=>{ put({cut:Cut.on}); try{ await Cut.away(); }finally{ D.left(); } });
   let up=null, was=null, ready=false; setInterval(()=>{ if(!ready) return; title(); const v=!document.hidden&&(Cut.on?Cut.playing||Cut.busy:!App.paused); if(v!==up) D.awake(up=v); if(Cut.on!==was) put({cut:was=Cut.on}); },1000);

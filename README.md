@@ -66,6 +66,7 @@ To add a built-in one, add an entry to `RACKS` in `racks.js`.
 
 The same page in its own window (Electron), for Windows. It works offline and adds:
 
+- Drop songs, videos and photos anywhere on the window (in the browser too). Over the live visuals this opens the timeline.
 - Films as real files: Ctrl S, Ctrl Shift S, Ctrl O, Ctrl N, double-click a `.grains` file, or drop one on the window. The title says when there are unsaved changes.
 - Music, This computer: one press, no sharing window.
 - Exports carry on while the window is minimised, and replace an older video only once finished. Ctrl Shift R opens Export, F11 fills the screen.

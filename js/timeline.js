@@ -150,8 +150,9 @@ const Timeline = (() => {
       else if(id==='film') items=[[Lanes.isOpen(null)?'Hide automation':'Show automation',()=>Lanes.toggle(null)]]; }
     if(items.length){ e.preventDefault(); UI.menu(e.clientX,e.clientY,items); }
   }
+  const files=e=>[...e.dataTransfer?.types||[]].includes('Files');
   function dropping(){                       // from the Add tab, or files from the computer
-    const dock=$('dock'); let ghost=null; const clear=()=>{ ghost?.remove(); ghost=null; dock.querySelectorAll('.onto').forEach(x=>x.classList.remove('onto')); }, files=e=>[...e.dataTransfer?.types||[]].includes('Files');
+    const dock=$('dock'); let ghost=null; const clear=()=>{ ghost?.remove(); ghost=null; dock.querySelectorAll('.onto').forEach(x=>x.classList.remove('onto')); };
     const where=e=>{ const l=under(e); return {l,sound:!!l?.dataset.sound,track:l?.dataset.track&&F().tracks.find(t=>t.id===l.dataset.track),start:Math.max(0,toEdges(beatAt(e),null,e))}; };
     // An effect lands on the clip under it, or on the track or whole film if there is no clip there.
     const onto=e=>{ const at=document.elementsFromPoint(e.clientX,e.clientY), box=at.map(x=>x.closest?.('.clip.clip')).find(x=>x&&!x.classList.contains('sound')), row=at.map(x=>x.closest?.('.rowt[id^=row-]')).find(Boolean), id=row?.id.slice(4);
@@ -159,14 +160,21 @@ const Timeline = (() => {
     const channel=e=>{ const row=document.elementsFromPoint(e.clientX,e.clientY).map(x=>x.closest?.('.rowt')).find(Boolean); let r=row; while(r&&!r.id) r=r.previousElementSibling; const id=r?.id.slice(4); return id==='film'?[r,{kind:'film'}]:r&&F().tracks.some(t=>t.id===id)?[r,Cut.byId(id)]:null; };   // a rack always goes on the track
     dock.addEventListener('dragover',e=>{ if(!Cut.on||Cut.busy||!UI.carry&&!files(e)) return; e.preventDefault(); e.dataTransfer.dropEffect='copy'; if(UI.carry?.fx||UI.carry?.rack){ const q=UI.carry.rack?channel(e):onto(e); if(!q?.[0].classList.contains('onto')) clear(); q?.[0].classList.add('onto'); return; } const w=where(e); if(!w.l){ return clear(); } ghost??=el('div',{class:'ghost'}); if(ghost.parentNode!==w.l) w.l.append(ghost); ghost.style.left=X(w.start); ghost.style.width=X(UI.carry?.len||F().bar*4); });
     dock.addEventListener('dragleave',e=>{ if(!dock.contains(e.relatedTarget)) clear(); });
-    dock.addEventListener('drop',e=>{ if(!UI.carry&&!files(e)||Cut.busy) return; e.preventDefault(); if(UI.carry?.rack){ const q=channel(e), r=UI.carry.rack; UI.carry=null; clear(); if(q) Cut.addRack(r,q[1]); return; } if(UI.carry?.fx){ const q=onto(e), id=UI.carry.fx; clear(); if(q) Cut.addFx(id,q[1]); return; } const w=where(e); clear();
+    dock.addEventListener('drop',e=>{ if(!UI.carry&&!files(e)||Cut.busy){ clear(); return; } e.preventDefault(); if(UI.carry?.rack){ const q=channel(e), r=UI.carry.rack; UI.carry=null; clear(); if(q) Cut.addRack(r,q[1]); return; } if(UI.carry?.fx){ const q=onto(e), id=UI.carry.fx; clear(); if(q) Cut.addFx(id,q[1]); return; } const w=where(e); clear();
       const track=()=>w.track||(w.sound?undefined:Cut.newTrack());
       if(UI.carry){ const it=UI.carry; setTimeout(()=>{ UI.carry=null; }); const info=it.file&&F().files.find(f=>f.id===it.file); if(info&&w.sound&&!Sound.has(info.id)) return Cut.addFiles([new File([Cut.files.get(info.id).blob],info.name)],{sound:true,start:w.start}); Cut.add(it,w.sound&&info?{sound:true,start:w.start}:{track:info?.kind==='sound'?undefined:track(),start:w.start}); }
       else { const list=[...e.dataTransfer.files]; if(list.length===1&&/\.grains$|\.json$/i.test(list[0].name)) return openFilm(list[0]); Cut.addFiles(list,{sound:w.sound,track:w.track,start:w.start}); } });
-    addEventListener('dragover',e=>{ if(Cut.on&&files(e)) e.preventDefault(); }); addEventListener('drop',e=>{ if(Cut.on&&files(e)&&!UI.carry&&!e.defaultPrevented){ e.preventDefault(); const q=[...e.dataTransfer.files]; if(!Cut.busy) q.length===1&&/\.grains$/i.test(q[0].name)?openFilm(q[0]):Cut.addFiles(q); } });
+    // A file dropped anywhere else in the window, also over the live visuals. Nothing dragged earlier may get in its way.
+    addEventListener('dragenter',e=>{ if(files(e)) UI.carry=null; },true); addEventListener('dragover',e=>{ if(files(e)) e.preventDefault(); });
+    addEventListener('drop',e=>{ if(!files(e)||e.defaultPrevented) return; e.preventDefault(); bring([...e.dataTransfer.files]); });
     addEventListener('dragend',()=>{ UI.carry=null; clear(); });
   }
-  const openFilm=q=>Desktop?Desktop.drop(q):Cut.unbundle(q);
+  const openFilm=async q=>{ if(Desktop) return Desktop.drop(q); await Cut.open(); if(Cut.on) await Cut.unbundle(q); };
+  async function bring(list){                // songs and videos live on the timeline, so from the live visuals it opens first
+    if(!list.length) return; if(Cut.busy) return UI.say('Wait for the export to finish'); if(list.length===1&&/\.grains$/i.test(list[0].name)) return openFilm(list[0]);
+    const live=!Cut.on; if(live){ await Cut.open(); if(!Cut.on) return; while(Cut.loading) await new Promise(r=>setTimeout(r,50)); }
+    const had=Cut.film.sound.clips.length; await Cut.addFiles(list); if(live&&Cut.film.sound.clips.length>had) UI.say('Your sound is on the timeline. Press Space to play it.');
+  }
   let byHand=false;                         // after a mouse click, Space still means play
   addEventListener('pointerdown',()=>{ byHand=true; },true);
   const rename=()=>{ const film=Cut.cur().kind==='film'; if(film) UI.go('film'); else if(Devices.shut) Devices.toggle(false); const f=$(film?'f-name':'c-name'); f?.focus(); f?.select(); };
@@ -223,5 +231,5 @@ const Timeline = (() => {
   // Show a stretch of the film across the whole window.
   function frame(a,b){ ppb=clamp((scroller.clientWidth-HEAD()-30)/Math.max(.25,b-a),.5,400); draw(); scroller.scrollLeft=a*ppb-15; ruler(); }
   const scale=(p,x)=>{ ppb=p; draw(); scroller.scrollLeft=x; ruler(); };
-  return {init,draw,curves,wavePic,lane,head,HEAD,width,beatAt,toGrid,toEdges,grid,under,clipAt,frame,scale,hold,step:e=>snap&&!e?.altKey?grid():0,playhead,state,key,who,choose,fit,KEYLIST,pic:pic_,clock,get ppb(){return ppb;},get box(){return scroller;}};
+  return {init,draw,curves,wavePic,lane,head,HEAD,width,beatAt,toGrid,toEdges,grid,under,clipAt,frame,scale,hold,step:e=>snap&&!e?.altKey?grid():0,playhead,state,key,who,choose,fit,KEYLIST,pic:pic_,clock,files,get ppb(){return ppb;},get box(){return scroller;}};
 })();

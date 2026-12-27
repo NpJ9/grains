@@ -104,14 +104,14 @@ const UI = (() => {
           ...(aim&&!live&&f.files.some(q=>q.kind!=='sound')?[el('h2',{},'Your files'),el('div',{class:'pics small'},own(f.files.filter(q=>q.kind!=='sound')))]:[]),...sets(g=>PICTURES().filter(k=>groupOf(k)===g).map(k=>tile('add-pic-'+k,SCENES[k].name,sceneStills[k],{scene:k},'scene.'+k)),'small')],
         effects:()=>[hint(`Drag an effect into the strip below${live?'':', or onto a clip or track'}, or double-click to add it to ${name}.`),...Object.entries(FX_KINDS).flatMap(([k,[n]])=>[el('h2',{},n),el('div',{class:'pics small fx'},Object.keys(EFFECTS).filter(id=>HELP_FX[id].kind===k).map(id=>tile('add-fx-'+id,EFFECTS[id].name,fxStills[id],{fx:id},'fx.'+id)))])],
         racks:()=>[hint(`Several effects set up to work together. Drag one into the strip below${live?'':' or onto a track'}, or double-click to add it to ${name}.`),...rackTiles((k,q,url)=>tile('add-rack-'+k,q.name,url,{rack:q},'',q.note||''))],
-        own:()=>[hint('Videos, photos and songs from your computer. You can also drop them straight onto the timeline.'),el('button',{class:'btn main',id:'own-add',onclick:()=>inp.click()},'Choose files'),f.files.length?el('div',{class:'pics',style:'margin-top:16px'},own(f.files)):null],
+        own:()=>[hint('Videos, photos and songs from your computer. You can also drop them anywhere on this window, or onto a track to choose the place.'),el('button',{class:'btn main',id:'own-add',onclick:()=>inp.click()},'Choose files'),f.files.length?el('div',{class:'pics',style:'margin-top:16px'},own(f.files)):null],
       }[shelf]();
       return [el('input',{class:'field find',id:'find',type:'search',placeholder:'Search','aria-label':'Search',value:find,oninput:e=>{ find=e.target.value; sift(); }}),el('div',{class:'who'},chips('Show',shelves,shelf,v=>{ shelf=v; aim=null; $('body').scrollTop=0; draw(); $('body').scrollTop=0; },'shelf')),inp,...show];
     },
   };
 
   views.music=()=>{
-    const on=Ear.on, parts=[el('p',{class:'hint'},on?`Listening to ${Ear.label}. Nothing is recorded.`:'Play, and the film follows. It listens live; nothing is recorded.')];
+    const on=Ear.on, parts=[el('p',{class:'hint'},on?`Listening to ${Ear.label}. Nothing is recorded.`:'Play, and the film follows. It listens live; nothing is recorded. To use a song you have as a file, drop it on this window.')];
     parts.push(el('div',{class:'acts',style:'margin:0 0 6px'},
       Ear.can.input()?el('button',{class:'btn',id:'ear-input','aria-pressed':String(Ear.kind==='input'),onclick:()=>App.listen('input')},'Microphone or interface'):null,
       Ear.can.system()?el('button',{class:'btn',id:'ear-system','aria-pressed':String(Ear.kind==='system'),onclick:()=>App.listen('system')},'This computer'):null,

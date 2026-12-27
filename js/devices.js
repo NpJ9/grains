@@ -194,7 +194,7 @@ const Devices = (() => {
   let calm; const about=e=>{ const t=e.target; if(!t.closest||$('chain').hidden||shut) return; if(info.contains(t)){ clearTimeout(calm); return; } const a=t.closest('[data-i]'); clearTimeout(calm); if(a) return tell(a.dataset.i); const q=t.closest('[title]'); if(q&&!q.closest('.dev')){ const [name,...rest]=q.title.split(/(?<=\.) /); return tell('='+(q.getAttribute('aria-label')||q.textContent.trim()||name),q.title); } calm=setTimeout(()=>tell(null),1200); };
 
   // ---- dragging devices about, and dropping new ones in from the Add tab
-  const accepts=()=>moving||UI.carry;
+  const accepts=e=>!Timeline.files(e)&&(moving||UI.carry);   // files from the computer go to the timeline
   function drop(e){
     strip.querySelectorAll('.before,.after').forEach(x=>x.classList.remove('before','after')); spot=null; if(!e) return; const c=UI.carry, isPic=moving?!!moving.o.scene:!!(c.scene||c.file||c.patch); const over=e.target.closest?.('.dev'); let list;
     if(moving) list=[...strip.querySelectorAll('.dev')].filter(d=>d.move?.list===moving.list); else list=[...strip.querySelectorAll(':scope>.dev')].filter(d=>d.move&&(isPic?!!d.move.o.scene:!d.move.o.scene));
@@ -216,8 +216,8 @@ const Devices = (() => {
     $('chain').append(el('div',{class:'side'},side,el('button',{class:'tool',id:'strip-fold','aria-label':'Show or hide the devices',title:'Show or hide the devices (Ctrl Alt L)',onclick:()=>toggle()},svg(16,'M3 6l5 5 5-5')),el('button',{id:'undevs',onclick:()=>swap(false)},'Controls'),info),strip); tell(null); told=null; tell('');
     document.addEventListener('pointerover',about,{passive:true}); document.addEventListener('focusin',about);
     strip.addEventListener('wheel',e=>{ if(e.ctrlKey||e.deltaX||!e.deltaY) return; e.preventDefault(); strip.scrollLeft+=e.deltaY; },{passive:false}); strip.addEventListener('scroll',()=>closePop(),{passive:true});
-    strip.addEventListener('dragover',e=>{ if(!accepts()) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect=moving?'move':'copy'; drop(e); }); strip.addEventListener('dragleave',e=>{ if(!strip.contains(e.relatedTarget)) drop(null); });
-    strip.addEventListener('drop',e=>{ if(!accepts()) return; e.preventDefault(); e.stopPropagation(); land(); drop(null); moving=null; UI.carry=null; });
+    strip.addEventListener('dragover',e=>{ if(!accepts(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect=moving?'move':'copy'; drop(e); }); strip.addEventListener('dragleave',e=>{ if(!strip.contains(e.relatedTarget)) drop(null); });
+    strip.addEventListener('drop',e=>{ if(!accepts(e)) return; e.preventDefault(); e.stopPropagation(); land(); drop(null); moving=null; UI.carry=null; });
     addEventListener('pointerdown',e=>{ if(pop&&!pop.contains(e.target)&&!e.target.closest('.link,.menu')) closePop(); },true); addEventListener('resize',()=>closePop()); addEventListener('keydown',e=>{ if(e.key==='Escape'&&pop){ e.preventDefault(); e.stopImmediatePropagation(); closePop(true); } },true);
     addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&e.altKey&&e.key.toLowerCase()==='l'&&!$('panel').hidden){ e.preventDefault(); e.stopImmediatePropagation(); toggle(); } },true);
   }
