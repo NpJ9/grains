@@ -6,11 +6,12 @@ Slow vintage film visuals for the browser that can follow live music, with a tim
 - `js/scenes-film.js` pictures and reels after Whitney, Smith, McLaren, Ruttmann, Belson and Lye
 - `js/scenes-light.js` lights and grainy animation: city bokeh, night road, projector beam, neon, sand, charcoal and so on
 - `js/scenes-trails.js` long exposures with a moving camera: neon swooshes, whip pans, zoom bursts, tunnel lamps, lens ghosts
+- `js/scenes-lab.js` pictures made for the experiments: jellyfish, nerve cells, wet window, ripple pool, reactor core, cracked screen
 - `js/effects.js` effects, palettes, film stocks, and the engine's internal passes
 - `js/racks.js` racks: 20 ready-made chains of effects
 - `js/patch.js` the reel format, movers, `SOURCES` (things that can move a control) and the default music reactions
 - `js/reels.js` built-in reels
-- `js/mixes.js` reels made by picking from random mixes: 20 with the Bubble chamber, with movers in tempo, and 24 experiments wired to bass, mids, highs and hits
+- `js/mixes.js` reels made by picking from random mixes: 20 with the Bubble chamber, with movers in tempo, and 48 experiments wired to bass, mids, highs and hits
 - `js/ear.js` live listening: loudness, bass, mids, highs, hits, plus the waveform and spectrum the pictures can draw
 - `js/engine.js` WebGL2 rendering, `js/ui.js` the panel on the right, `js/app.js` clock, saving and keys
 - `js/devices.js` the strip of modules along the bottom: every picture, effect, rack and mover with its dials, and the info box

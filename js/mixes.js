@@ -203,3 +203,111 @@ lab('warp rev','Broken monitor','Three colours sliding off the screen',[
 ];
 LAB_REELS.forEach(r=>r.group='lab');
 REELS.push(...LAB_REELS);
+
+// More experiments: relatives of Jellyfish, Synapse, Taxi window, Solar pool, Radioactive and Broken monitor, with the pictures in scenes-lab.js, and a few that wandered off.
+const LAB_MORE=[
+lab('disp','Deep-sea lightning','Jellyfish drifting through a thunderstorm',[
+  L('medusa',{a:.39,b:.7,c:.82,level:.94,size:1.26,hue:120,sat:1.44,speed:1.07,pal:8},{a:['bass',.55],b:['mids',.3]},{seed:139}),
+  L('nerves',{a:.64,b:.36,c:.37,level:.43,size:1.26,sat:1.1,speed:.94,pal:4},{a:['hit',.6],b:['mids',.25]},{blend:2,seed:107})],
+  {disp:{amt:.5,rad:.53},hal:{glow:.93,rad:.63,warm:.42,knee:.13},stock:{type:2,amt:.84,con:1.22,fade:.19},dust:{dust:.22,scr:.19,hair:.2},grain:{amt:.46,size:1.5,col:.08},gate:{vig:.42}},{disp:{amt:['hit',.5]}}),
+lab('disp','Medusa','One green jellyfish against a wall of red cells. She swims on the bass',[
+  L('medusa',{a:.74,b:.73,c:.15,level:1.02,size:1.62,turn:40,hue:120,sat:1.4,speed:.79,pal:5},{a:['bass',.65],b:['mids',.4]},{seed:307}),
+  L('reactor',{a:.42,b:.6,c:.76,level:.4,size:1.39,turn:-25,sat:.79,speed:1.01,pal:0,mir:4,seg:8,mang:89.12,moff:.19},{a:['level',.4]},{blend:2,seed:101})],
+  {disp:{amt:.25,rad:.48},hal:{glow:.96,rad:.64,warm:.14,knee:.22},stock:{type:9,amt:.53,con:1.22,fade:.19},dust:{dust:.3,scr:.24,hair:.2},grain:{amt:.5,size:1.37,col:.03},gate:{vig:.33}},{disp:{amt:['highs',.4]}}),
+lab('disp gel','Aquarium after closing','Lilac jellyfish, and headlights through the blinds',[
+  L('medusa',{a:.28,b:.71,c:.67,level:.96,size:2.44,turn:180,hue:-140,sat:1.09,speed:.81,pal:2},{a:['bass',.55],b:['mids',.3]},{seed:155}),
+  L('passing',{a:.56,b:.35,c:.78,level:.64,size:1.27,hue:-60,sat:1.28,speed:1.29},{c:['level',.2]},{blend:2,seed:300})],
+  {disp:{amt:.29,rad:.41},gel:{pal:3,amt:.62,own:.82,sky:.27},hal:{glow:.94,rad:.41,warm:.44,knee:.29},stock:{type:11,amt:.73,con:1.11,fade:.13},dust:{dust:.26,scr:.3,hair:.23},grain:{amt:.41,size:1.69,col:.05},gate:{vig:.38}},{disp:{amt:['m2',.15]}}),
+lab('warp','Grey matter','Pale worlds wired together. Every hit is a thought',[
+  L('orbs',{a:.5,b:.83,c:.16,level:1.01,size:1,sat:.61,speed:1.19},{size:['m1',.05],level:['m2',.03]},{seed:22}),
+  L('nerves',{a:.71,b:.57,c:.55,level:.68,size:2.39,sat:1.12,speed:1.23,pal:7,mir:3,seg:12,mang:46.77,moff:.1},{a:['hit',.6],b:['mids',.25],level:['m2',.03]},{blend:1,seed:240})],
+  {warp:{amt:.21,size:1.65,speed:.21},hal:{glow:.45,rad:.65,warm:.77,knee:.29},stock:{type:9,amt:.61,con:1.16,fade:.16},dust:{dust:.21,scr:.32,hair:.08},grain:{amt:.46,size:1.47,col:.33},gate:{vig:.46}},{warp:{amt:['bass',.3]},hal:{glow:['hit',.4]}}),
+lab('warp','Short circuit','Every colour of wire, all live',[
+  L('reactor',{a:.24,b:.65,c:.48,level:.61,size:.75,hue:-60,sat:1.49,speed:.91,pal:4},{a:['bass',.5]},{seed:181}),
+  L('squiggle',{a:.2,b:.76,c:.6,level:.77,size:2.25,hue:120,sat:.75,speed:.58,pal:8},{b:['mids',.5]},{blend:4,seed:361}),
+  L('nerves',{a:.73,b:.72,c:.55,level:.94,size:1.7,sat:1.47,speed:.96,pal:8},{a:['hit',.6],b:['mids',.25]},{seed:107})],
+  {warp:{amt:.39,size:.65,speed:.68},hal:{glow:.85,rad:.51,warm:.3,knee:.33},stock:{type:12,amt:.68,con:1.14,fade:.22},dust:{dust:.39,scr:.25,hair:.17},grain:{amt:.54,size:1.64,col:.14},gate:{vig:.37}},{warp:{amt:['bass',.35]},hal:{glow:['hit',.4]}}),
+lab('disp echo focus','Coil','A blue core throwing sparks at the edges',[
+  L('reactor',{a:.31,b:.71,c:.67,level:.88,size:.84,hue:45,sat:1.1,speed:.84,pal:5},{a:['bass',.55],c:['level',.3]},{seed:0}),
+  L('nerves',{a:.39,b:.75,c:.33,level:.58,size:1.63,hue:120,sat:1.28,speed:.4,pal:8},{a:['hit',.7]},{blend:4,seed:224})],
+  {disp:{amt:.18,rad:.32},echo:{trail:.46,zoom:.04,twist:.18,hue:.41},focus:{amt:.12,edge:.54},hal:{glow:.86,rad:.59,warm:.78,knee:.1},stock:{type:6,amt:.75,con:1.24,fade:.15},dust:{dust:.34,scr:.21,hair:.2},grain:{amt:.46,size:1.78,col:.01},gate:{vig:.43}},{echo:{zoom:['hit',.2],twist:['m1',.1]},disp:{amt:['highs',.4]}}),
+lab('disp swoosh','Last bus home','Green and blue streets sliding past a tired window',[
+  L('medusa',{a:.68,b:.65,c:.43,level:1.12,size:.87,hue:-140,sat:1.19,speed:.93,pal:0},{a:['bass',.55],b:['mids',.3]},{seed:121}),
+  L('bokeh',{a:.21,b:.9,c:.17,level:.53,size:1.6,sat:1.07,speed:1.38,hue:120},{a:['bass',.4]},{blend:4,seed:64}),
+  L('whip',{a:.37,b:.74,c:.05,level:.38,size:3.22,turn:-25,hue:45,sat:.99,speed:.32,pal:3,mir:4,seg:5,mang:-80.81,moff:-.06},{b:['m2',.2]},{blend:4,seed:11})],
+  {disp:{amt:.41,rad:.79},swoosh:{len:.4,ang:-62.72,bend:-.02,keep:.34},hal:{glow:.74,rad:.42,warm:.61,knee:.2},stock:{type:10,amt:.75,con:1.09,fade:.13},dust:{dust:.2,scr:.18,hair:.13},grain:{amt:.51,size:1.71,col:.33},gate:{vig:.46}},{swoosh:{len:['hit',.5]},disp:{amt:['highs',.4]}}),
+lab('disp focus','Car wash','Blue water winding round the windscreen',[
+  L('wetglass',{a:.56,b:.26,c:.15,level:.88,size:.96,hue:45,sat:.87,speed:.93,pal:9},{a:['level',.25],b:['bass',.3]},{seed:245}),
+  L('burst',{a:.78,b:.48,c:.35,level:.71,size:.9,turn:40,hue:170,sat:1.16,speed:.94,pal:0},{a:['bass',.4],b:['m1',.25]},{blend:2,seed:171})],
+  {disp:{amt:.24,rad:.32},focus:{amt:.2,edge:.7},hal:{glow:.98,rad:.53,warm:.23,knee:.24},stock:{type:6,amt:.78,con:1.11,fade:.11},dust:{dust:.36,scr:.1,hair:.25},grain:{amt:.46,size:1.72,col:.1},gate:{vig:.31}},{disp:{amt:['hit',.5]},focus:{amt:['m2',.15]}}),
+lab('disp echo','Rain check','Neon through a wet windscreen, blinking on the beat',[
+  L('wetglass',{a:.85,b:.66,c:.53,level:1.1,size:1.58,hue:120,sat:1.41,speed:.54,pal:4},{b:['bass',.5]},{seed:289}),
+  L('aurora',{a:.32,b:.62,c:.58,level:.87,size:.65,hue:-140,sat:1.18,speed:.54},{a:['level',.3],b:['m1',.3]},{blend:5,seed:14})],
+  {disp:{amt:.31,rad:.11},echo:{trail:.52,zoom:.36,twist:.06,hue:.49},hal:{glow:.81,rad:.59,warm:.57,knee:.14},stock:{type:10,amt:.77,con:1.21,fade:.19},dust:{dust:.17,scr:.15,hair:.11},grain:{amt:.48,size:1.32,col:.28},gate:{vig:.33}},{echo:{zoom:['hit',.25]},disp:{amt:['highs',.5]}}),
+lab('echo tv disp','Noon at the lido','A gold sun on the bottom of the pool',[
+  L('spectra',{a:.66,b:.95,c:.35,level:.39,size:.86,hue:-60,sat:1.01,speed:.87,mir:4,seg:12,mang:-51.6,moff:-.11},{size:['bass',.12],mang:['m1',.2]},{seed:107}),
+  L('water',{a:.39,b:.69,c:.29,level:.31,size:.71,sat:1.47,speed:.47,hue:170},{b:['mids',.5]},{blend:4,seed:192}),
+  L('ripples',{a:.52,b:.65,c:.18,level:.69,size:.83,hue:120,sat:1.12,speed:.6,pal:6},{b:['bass',.6],c:['level',.25]},{seed:313})],
+  {echo:{trail:.55,zoom:-.03,twist:.39,hue:.36},tv:{lines:.48,curve:.25,bleed:.26,track:.13},disp:{amt:.25,rad:.97},hal:{glow:.6,rad:.67,warm:.68,knee:.23},stock:{type:10,amt:.71,con:1.06,fade:.14},dust:{dust:.29,scr:.28,hair:.23},grain:{amt:.43,size:1.84,col:.39},gate:{vig:.34}},{echo:{zoom:['hit',.2]}}),
+lab('echo tv disp','Lily pads','A pink flower opening on dark green water',[
+  L('spectra',{a:.63,b:.73,c:.42,level:.39,size:.62,hue:-60,sat:1.01,speed:.87,mir:4,seg:12,mang:-51.6,moff:-.11},{size:['bass',.1],mang:['m1',.15]},{seed:23}),
+  L('medusa',{a:.25,b:.78,c:.62,level:.31,size:.87,hue:120,sat:1.34,speed:.98,pal:3,mir:5,seg:6,mang:58.97,moff:-.05},{a:['bass',.55],b:['mids',.3]},{blend:4,seed:70})],
+  {echo:{trail:.55,zoom:.3,twist:.03,hue:.36},tv:{lines:.48,curve:.14,bleed:.4,track:.06},disp:{amt:.25,rad:.35},hal:{glow:.61,rad:.66,warm:.56,knee:.1},stock:{type:2,amt:.57,con:1.21,fade:.14},dust:{dust:.29,scr:.18,hair:.2},grain:{amt:.51,size:1.62,col:.34},gate:{vig:.42}},{echo:{zoom:['hit',.2]}}),
+lab('echo tv disp','Merry-go-round','Searchlights spinning round a tiny sun',[
+  L('spectra',{a:.65,b:.95,c:.27,level:.39,size:.68,hue:45,sat:1.01,speed:.87,mir:4,seg:12,mang:-51.6,moff:-.11},{size:['bass',.15],mang:['m1',.2]},{seed:137}),
+  L('corridor',{a:.47,b:.7,c:.77,level:.31,size:.63,turn:-25,hue:-60,sat:.86,speed:.65},{b:['bass',.4],c:['m1',.3]},{blend:4,seed:348})],
+  {echo:{trail:.55,zoom:.24,twist:.03,hue:.1},tv:{lines:.48,curve:.12,bleed:.26,track:.23},disp:{amt:.21,rad:.63},hal:{glow:1.15,rad:.41,warm:.73,knee:.22},stock:{type:11,amt:.76,con:1.25,fade:.11},dust:{dust:.19,scr:.31,hair:.2},grain:{amt:.52,size:1.73,col:.16},gate:{vig:.31}},{echo:{zoom:['hit',.25]},tv:{track:['hit',.4]}}),
+lab('echo disp rev','Cold fusion','A sun made of glass and pale blue water',[
+  L('sun',{a:.36,b:.44,c:.69,level:.8,size:1.45,hue:170,sat:1.4,speed:.52},{c:['bass',.45],b:['m2',.3]},{seed:62}),
+  L('night',{a:.43,b:.95,c:.72,level:.29,size:2.38,hue:45,sat:.95,speed:1.3,mir:1,seg:12,mang:6.13,moff:-.1},{b:['m1',.2]},{blend:5,seed:176}),
+  L('ripples',{a:.38,b:.57,c:.65,level:.47,size:2.25,turn:90,hue:-140,sat:1.27,speed:.77,pal:8},{b:['bass',.6],c:['level',.25]},{blend:5,seed:202})],
+  {echo:{trail:.62,zoom:-.14,twist:-.11,hue:.05},disp:{amt:.36,rad:.21},rev:{amt:.61,pt:.55,split:.53},hal:{glow:.62,rad:.67,warm:.57,knee:.19},stock:{type:6,amt:.53,con:1.14,fade:.14},dust:{dust:.29,scr:.17,hair:.1},grain:{amt:.51,size:1.7,col:.18},gate:{vig:.37}},{echo:{zoom:['hit',.25]},rev:{pt:['m1',.1]}}),
+lab('echo tv disp','Meltdown','A green core coming apart in pink water',[
+  L('reactor',{a:.78,b:.59,c:.33,level:.39,size:.78,hue:45,sat:.92,speed:.81,pal:3,mir:4,seg:4,mang:-19.65,moff:-.23},{a:['bass',.6],mang:['m1',.15]},{seed:167}),
+  L('water',{a:.22,b:.45,c:.4,level:.31,size:.94,sat:1.47,speed:.47,hue:120},{b:['mids',.5],a:['m2',.2]},{blend:4,seed:262})],
+  {echo:{trail:.46,zoom:.08,twist:.03,hue:.36},tv:{lines:.37,curve:.25,bleed:.26,track:.2},disp:{amt:.25,rad:.26},hal:{glow:.69,rad:.59,warm:.32,knee:.22},stock:{type:2,amt:.66,con:1.18,fade:.13},dust:{dust:.3,scr:.21,hair:.11},grain:{amt:.5,size:1.59,col:.04},gate:{vig:.37}},{echo:{zoom:['hit',.2]},tv:{track:['hit',.5]}}),
+lab('rev echo','Core temperature','Orange cells packed round a white-hot heart',[
+  L('reactor',{a:.61,b:.25,c:.35,level:.87,size:2.18,sat:1.33,speed:.88,pal:0},{a:['bass',.55],c:['level',.3],level:['m2',.03]},{seed:395}),
+  L('night',{a:.41,b:.74,c:.34,level:.39,size:1.06,sat:1.12,speed:1.28},{b:['level',.3],level:['m2',.03]},{blend:4,seed:87})],
+  {rev:{amt:.47,pt:.41,split:.76},echo:{trail:.68,zoom:.37,twist:.17,hue:.13},hal:{glow:.49,rad:.59,warm:.32,knee:.25},stock:{type:12,amt:.64,con:1.21,fade:.25},dust:{dust:.29,scr:.3,hair:.16},grain:{amt:.51,size:1.61,col:.15},gate:{vig:.33}},{hal:{glow:['m2',.05]},echo:{zoom:['hit',.2]},rev:{pt:['m1',.1]}}),
+lab('warp rev','Power cut','Colour bars, and the lightning that took them out',[
+  L('nerves',{a:.81,b:.2,c:.58,level:1.03,size:2.27,turn:180,sat:.97,speed:.61,pal:0},{a:['hit',.75]},{seed:116}),
+  L('spectra',{a:.53,b:.68,c:.82,level:.61,size:1.01,sat:1.44,speed:.58,hue:45},{b:['bass',.4],a:['m2',.2]},{blend:2,seed:381})],
+  {warp:{amt:.22,size:1.7,speed:.37},rev:{amt:.83,pt:.63,split:.7},hal:{glow:.9,rad:.41,warm:.5,knee:.19},stock:{type:11,amt:.65,con:1.2,fade:.27},dust:{dust:.35,scr:.22,hair:.16},grain:{amt:.52,size:1.79,col:.12},gate:{vig:.43}},{warp:{amt:['hit',.45]}}),
+lab('disp','Signal lost','A screen kicked in, still trying to show you something',[
+  L('ripples',{a:.36,b:.56,c:.19,level:.92,size:.81,turn:180,hue:-60,sat:1.24,speed:1.27,pal:9},{b:['bass',.6],c:['level',.25]},{seed:31}),
+  L('aurora',{a:.2,b:.21,c:.56,level:.36,size:1.9,turn:90,hue:-140,sat:1.27,speed:.73,mir:3,seg:8,mang:41.85,moff:.14},{a:['mids',.4]},{blend:4,seed:212}),
+  L('cracked',{a:.56,b:.27,c:.82,level:.88,size:1.2,hue:-60,sat:.8,speed:.43,pal:1,mir:2,seg:4,mang:73.13,moff:.3},{a:['hit',.65],b:['highs',.4]},{blend:4,seed:205})],
+  {disp:{amt:.36,rad:.33},hal:{glow:.99,rad:.46,warm:.69,knee:.31},stock:{type:10,amt:.78,con:1.22,fade:.12},dust:{dust:.2,scr:.26,hair:.16},grain:{amt:.5,size:1.58,col:.18},gate:{vig:.34}},{disp:{amt:['hit',.6]}}),
+lab('warp','Blue screen','Dead lines round a hole in the screen, deep underwater',[
+  L('cracked',{a:.81,b:.63,c:.68,level:.75,size:.73,hue:-140,sat:.98,speed:1.24,pal:7},{a:['hit',.65],b:['highs',.4]},{seed:179}),
+  L('reactor',{a:.61,b:.28,c:.49,level:1.01,size:1.34,hue:170,sat:1.08,speed:1.27,pal:11,mir:6,seg:4,mang:-21.17,moff:.18},{a:['bass',.55],c:['level',.3]},{blend:5,seed:163})],
+  {warp:{amt:.15,size:1.37,speed:.46},hal:{glow:.84,rad:.63,warm:.63,knee:.28},stock:{type:6,amt:.8,con:1.19,fade:.2},dust:{dust:.22,scr:.23,hair:.09},grain:{amt:.46,size:1.4,col:.18},gate:{vig:.39}},{warp:{amt:['bass',.4]}}),
+lab('mirror','Stained glass storm','Lightning trapped in a purple window',[
+  L('nerves',{a:.49,b:.73,c:.42,level:.93,size:.96,turn:90,hue:-140,sat:.8,speed:.82,pal:0},{a:['hit',.6],b:['mids',.25]},{seed:375}),
+  L('spectra',{a:.5,b:.56,c:.79,level:.7,size:1.19,hue:120,sat:.87,speed:.6},{b:['bass',.4],a:['m2',.2]},{seed:101})],
+  {mirror:{mode:5,seg:4,ang:57.9,off:-.08},hal:{glow:1.18,rad:.47,warm:.33,knee:.25},stock:{type:10,amt:.75,con:1.18,fade:.16},dust:{dust:.27,scr:.12,hair:.15},grain:{amt:.48,size:1.85,col:.32},gate:{vig:.48}},{mirror:{ang:['m1',.12]},hal:{glow:['hit',.4]}}),
+lab('swoosh focus','Passion flower','Petals of light round a green eye',[
+  L('curves',{a:.76,b:.68,c:.74,level:.43,size:1.65,turn:90,sat:1.13,speed:1.14},{b:['mids',.35],turn:['m1',.12],level:['m2',.03]},{seed:37}),
+  L('eclipse',{a:.56,b:.73,c:.75,level:.36,size:1.48,turn:180,sat:1.1,speed:.68},{b:['bass',.4],level:['m2',.03]},{blend:1,seed:204}),
+  L('ripples',{a:.65,b:.34,c:.55,level:.58,size:.62,sat:1.19,speed:.67,pal:0},{b:['bass',.5],level:['m2',.03]},{blend:4,seed:1})],
+  {swoosh:{len:.17,ang:-72.02,bend:.51,keep:.36},focus:{amt:.12,edge:.49},hal:{glow:.77,rad:.51,warm:.65,knee:.15},stock:{type:2,amt:.77,con:1.02,fade:.17},dust:{dust:.31,scr:.3,hair:.25},grain:{amt:.47,size:1.74,col:.07},gate:{vig:.49}},{hal:{glow:['m2',.05]},swoosh:{len:['hit',.3]}}),
+lab('focus mirror','Neon idol','A mask in blue tube light that flares on the hits',[
+  L('neon',{a:.51,b:.82,c:.61,level:.87,size:1.13,hue:170,sat:1.42,speed:1.26},{a:['hit',.6]},{seed:7}),
+  L('nerves',{a:.39,b:.51,c:.46,level:.98,size:1.63,hue:-140,sat:1.18,speed:.85,pal:1,mir:2,seg:4,mang:-64.47,moff:-.1},{mang:['m1',.12]},{seed:3})],
+  {focus:{amt:.19,edge:.6},mirror:{mode:7,seg:6,ang:-51.82,off:.11},hal:{glow:.94,rad:.51,warm:.19,knee:.35},stock:{type:9,amt:.61,con:1.25,fade:.21},dust:{dust:.27,scr:.12,hair:.19},grain:{amt:.44,size:1.35,col:.38},gate:{vig:.4}},{mirror:{off:['m2',.06]},hal:{glow:['bass',.25]}}),
+lab('tv mirror','Switchboard','A tunnel of lamps that all light up when it gets loud',[
+  L('console',{a:.59,b:.41,c:.79,level:.42,size:.79,hue:-60,sat:1.12,speed:.45},{a:['level',.5],b:['bass',.3]},{seed:329}),
+  L('medusa',{a:.78,b:.71,c:.35,level:1,size:1.11,hue:120,sat:1.27,speed:.56,pal:9},{a:['bass',.55],b:['mids',.3]},{blend:4,seed:263})],
+  {tv:{lines:.47,curve:.27,bleed:.63,track:.29},mirror:{mode:7,seg:5,ang:-46.23,off:.2},hal:{glow:.6,rad:.43,warm:.21,knee:.14},stock:{type:1,amt:.47,con:1.04,fade:.21},dust:{dust:.33,scr:.31,hair:.23},grain:{amt:.55,size:1.71,col:.26},gate:{vig:.31}},{mirror:{ang:['m1',.2]},tv:{track:['hit',.5]}}),
+lab('warp','Pollen','Gold dust and boulders round a slow spiral',[
+  L('orbs',{a:.5,b:.76,c:.21,level:1.12,size:1.39,hue:45,sat:.61,speed:1.19},{size:['m1',.06]},{seed:367}),
+  L('dots',{a:.57,b:.45,c:.27,level:.76,size:1.52,turn:40,sat:.86,speed:1.27},{b:['bass',.55],c:['m2',.3]},{blend:1,seed:97})],
+  {warp:{amt:.53,size:1.65,speed:.36},hal:{glow:.63,rad:.6,warm:.66,knee:.14},stock:{type:2,amt:.68,con:1.09,fade:.1},dust:{dust:.2,scr:.15,hair:.06},grain:{amt:.43,size:1.32,col:.15},gate:{vig:.42}},{warp:{amt:['mids',.3]},hal:{glow:['hit',.35]}}),
+lab('disp warp','Coral','A blue honeycomb growing over hot pink',[
+  L('reactor',{a:.72,b:.55,c:.71,level:.99,size:.76,turn:-25,hue:-140,sat:1.14,speed:.58,pal:2},{a:['bass',.55],c:['level',.3]},{seed:321}),
+  L('forms',{a:.42,b:.45,c:.71,level:.9,size:1.15,turn:180,hue:170,sat:1.35,speed:1.03},{b:['mids',.35],a:['m2',.2]},{blend:1,seed:365})],
+  {disp:{amt:.17,rad:.72},warp:{amt:.53,size:2.36,speed:.43},hal:{glow:.98,rad:.49,warm:.24,knee:.22},stock:{type:0,amt:.49,con:1.04,fade:.3},dust:{dust:.23,scr:.34,hair:.14},grain:{amt:.43,size:1.41,col:.27},gate:{vig:.44}},{warp:{amt:['bass',.35]},disp:{amt:['hit',.5]}}),
+];
+LAB_MORE.forEach(r=>r.group='lab');
+REELS.push(...LAB_MORE);

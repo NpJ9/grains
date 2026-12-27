@@ -22,6 +22,6 @@ const Desktop = (() => {
     const f=k==='r'&&e.shiftKey?()=>{ if(Cut.on) UI.go('export'); }:k==='q'?D.quit:null; if(f){ e.preventDefault(); e.stopImmediatePropagation(); if(!e.repeat) f(); } },true);
 
   D.onOpen(f=>Files.open(f).then(ok=>{ if(ok) Splash.leave(); })); D.onLeaving(async()=>{ Files.where(); try{ await Cut.away(); }finally{ D.left(); } });
-  let up=null; setInterval(()=>{ const v=!document.hidden&&!Splash.on&&(Cut.on?Cut.playing||Cut.busy:!App.paused); if(v!==up) D.awake(up=v); },1000);
+  let up=null; setInterval(()=>{ if(typeof App==='undefined') return; const v=!document.hidden&&!Splash.on&&(Cut.on?Cut.playing||Cut.busy:!App.paused); if(v!==up) D.awake(up=v); },1000);
   return {disk,place,busy:D.busy,full:D.full,reveal:h=>D.reveal(h.token)};
 })();

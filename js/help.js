@@ -125,6 +125,12 @@ snaps:['One quick snap after another, each a new gesture of light.','How long ea
 fair:['Fairground rides on a long exposure.','How long the bulbs smear.','How many rings of bulbs there are.','Leans the wheels over.'],
 ghosts:['Looking straight at a lamp through an old lens.','The long streak through the lamp.','Coloured reflections of the lens.','Dust and smears lit up on the glass.'],
 whip:['The camera whipped sideways so fast that everything is a line.','How long the lines are.','Bends the lines.','How many lines there are.'],
+medusa:['Glowing jellyfish swimming in dark water.','How hard they pulse as they swim.','How long and lively the tentacles are.','How many there are.'],
+nerves:['Nerve cells passing sparks to one another.','How often they fire, and how brightly.','How many threads join them.','How many more cells sit out of focus behind.'],
+wetglass:['City lights through a window in the rain.','How many drops run down the glass.','How large the lights behind it look.','How steamed up the glass is.'],
+ripples:['Light on the floor of a pool, with drops falling in.','How often a drop lands.','How strongly the ripples bend the light.','How bright the sun is on the water.'],
+reactor:['Looking down into the blue glow of a reactor.','How hard it is running.','How many fuel rods there are.','How far the glow spreads in the water.'],
+cracked:['A broken display that is still switched on.','How far the cracks reach.','How many stuck lines of colour there are.','How far the black ink has leaked.'],
 };
 
 const HELP_LAYER={
