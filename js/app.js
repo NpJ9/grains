@@ -33,6 +33,7 @@ const App = (() => {
     if(!keepLooks) UI.fresh();
     A.commit(); UI.draw();
   }
+  A.show=p=>use(p,'pasted');                // something to look at that is not a reel, from the Learn tab
   A.load=k=>{ const r=find(k); if(r) return use(r,k); };
   const list=()=>[...REELS.map((_,i)=>'reel:'+i),...A.mine.map(r=>'mine:'+r.key)];
   A.step=d=>{ const l=list(), i=l.indexOf(A.current); return A.load(l[i<0?(d>0?0:l.length-1):(i+d+l.length)%l.length]); };
@@ -85,16 +86,20 @@ const App = (() => {
   const jobs=[]; let jobAt=0, later=[];     // later: shaders to prepare in the background, a few at a time so the film never waits
   const prepare=()=>{ later=engine.allKeys().filter(k=>!engine.asked([k])); };
   const stillEnv=()=>({t:7.3,frame:11,src:{},move:0,age:.8,phase:l=>l.seed+8});
+  const shelve=(k,url)=>{ const [kind,...r]=k.split(':'), id=r.join(':'); ({rack:UI.rackStills,fx:UI.fxStills,scene:UI.sceneStills}[kind]||UI.stills)[UI.stills&&/^(reel|mine)$/.test(kind)?k:id]=url; };
+  // the empty places on the screen that are waiting for this picture
+  const slotsFor=k=>{ const [kind,id]=k.split(':'), at={reel:['reel-','add-reel-'],fx:['add-fx-','learn-fx-'],rack:['add-rack-'],scene:['add-pic-','learn-pic-']}[kind]||[]; return [...at.map(p=>$(p+id)?.querySelector('i')).filter(Boolean),...[...document.querySelectorAll(`[data-still="${k}"]`)].filter(b=>!b.querySelector('img'))]; };
   function doJob(now){
     if(later.length&&engine.busy()<4) engine.want(later.shift());
     if(!jobs.length||now<jobAt||fade>0) return; jobAt=now+90;
+    const first=jobs.findIndex(([k])=>slotsFor(k).length); if(first>0) jobs.unshift(...jobs.splice(first,1));       // what can be seen comes first
     const [k]=jobs[0], scene=k.startsWith('scene:')&&k.slice(6), fx=k.startsWith('fx:')&&k.slice(3), rk=k.startsWith('rack:')&&k.slice(5), rack=rk&&A.findRack(isRackId(rk)?rk:+rk);
     const raw=rack?{...FX_SAMPLE(''),fx:[{...rack,id:'',on:true}]}:fx?FX_SAMPLE(fx):scene?{layers:[{scene,seed:40}],fx:['hal','grain'].map(id=>({id,on:true,p:{glow:.7,amt:.3}}))}:find(k);
     if(!raw) return void jobs.shift();
-    const p=cleanPatch(raw), need=engine.keysFor(p); if(!engine.asked(need)||!engine.all(need)){ jobs.push(jobs.shift()); return; }
-    jobs.shift(); const url=engine.still(p,stillEnv(),240,135,fx==='echo'||rack&&rack.fx.some(f=>f.id==='echo')?14:0); if(rk) UI.rackStills[rk]=url; else if(fx) UI.fxStills[fx]=url; else if(scene) UI.sceneStills[scene]=url; else UI.stills[k]=url;
-    const id=k.startsWith('reel:')?'reel-'+k.slice(5):null, slot=id&&$(id)?.querySelector('i');
-    if(slot){ const im=new Image(); im.alt=''; im.src=url; slot.replaceWith(im); } else if(!jobs.length&&!$('panel').contains(document.activeElement)) UI.draw();
+    const p=cleanPatch(raw), need=engine.keysFor(p); if(!engine.asked(need)||!engine.all(need)){ const q=need.find(q=>!engine.asked([q])); if(q&&engine.busy()<4) engine.want(q); jobAt=now+20; jobs.push(jobs.shift()); return; }
+    jobs.shift(); const url=engine.still(p,stillEnv(),240,135,fx==='echo'||rack&&rack.fx.some(f=>f.id==='echo')?14:0); shelve(k,url); Stills.put(k,url);
+    for(const slot of slotsFor(k)){ const im=new Image(); im.alt=''; im.draggable=false; im.src=url; slot.matches('i')?slot.replaceWith(im):slot.prepend(im); }
+    if(!jobs.length) Stills.save(k=>find(k)||!/^(mine|rack:r)/.test(k)||!!A.findRack(k.slice(5)));
   }
 
   // ---- clock
@@ -140,7 +145,7 @@ const App = (() => {
       if(typing||e.ctrlKey||e.metaKey||e.altKey) return;
       if(e.key===' '&&t.tagName!=='BUTTON'){ e.preventDefault(); return A.pause(); }
       if(t.type==='range'&&e.key.startsWith('Arrow')) return;
-      const k={arrowleft:()=>A.step(-1),arrowright:()=>A.step(1),s:A.shuffle,f:A.full,c:()=>UI.toggle(),h:()=>UI.toggle(),t:A.tap,m:()=>UI.music()}[e.key.toLowerCase()];
+      const k={arrowleft:()=>A.step(-1),arrowright:()=>A.step(1),s:A.shuffle,f:A.full,c:()=>UI.toggle(),h:()=>UI.toggle(),t:A.tap,m:()=>UI.music(),'?':()=>Learn.open('start')}[e.key.toLowerCase()];
       if(k&&!(e.repeat&&e.key.length===1)){ e.preventDefault(); k(); }
     });
     addEventListener('resize',()=>A.resize()); new ResizeObserver(()=>A.resize()).observe(cv);
@@ -161,9 +166,10 @@ const App = (() => {
     for(let i=0;i<70;i++) Ear.tick(1/24,.5,1); engine.listen(Ear.data);
     A.resize();
     const cur=typeof s.current==='string'?s.current:'reel:0';
-    use(s.patch||REELS[0],cur).then(()=>{
+    const saved=Stills.load().then(got=>{ for(const [k,url] of got) shelve(k,url); if(got.size) UI.draw(); });
+    use(s.patch||REELS[0],cur).then(()=>saved).then(()=>{
       prepare();
-      jobs.push(...REELS.map((_,i)=>['reel:'+i]),...Object.keys(EFFECTS).map(k=>['fx:'+k]),...RACKS.map((_,i)=>['rack:'+i]),...A.racks.map(r=>['rack:'+r.id]),...PICTURES().map(k=>['scene:'+k]),...A.mine.map(r=>['mine:'+r.key]));
+      const all=[['fx:plain'],...REELS.map((_,i)=>['reel:'+i]),...Object.keys(EFFECTS).map(k=>['fx:'+k]),...RACKS.map((_,i)=>['rack:'+i]),...A.racks.map(r=>['rack:'+r.id]),...PICTURES().map(k=>['scene:'+k]),...A.mine.map(r=>['mine:'+r.key])]; jobs.push(...all.filter(([k])=>!Stills.got.has(k)));
       Desktop?.begin();
     });
     if(calm){ A.pause(true); UI.say('Paused, because this device asks for less motion'); }

@@ -11,11 +11,19 @@ Slow vintage film visuals for the browser that can follow live music, with a tim
 - `js/patch.js` the reel format, movers, `SOURCES` (things that can move a control) and the default music reactions
 - `js/reels.js` built-in reels
 - `js/ear.js` live listening: loudness, bass, mids, highs, hits, plus the waveform and spectrum the pictures can draw
-- `js/engine.js` WebGL2 rendering, `js/ui.js` panel, `js/app.js` clock, saving and keys
+- `js/engine.js` WebGL2 rendering, `js/ui.js` the panel on the right, `js/app.js` clock, saving and keys
+- `js/devices.js` the strip of modules along the bottom: every picture, effect, rack and mover with its dials, and the info box
+- `js/faces.js` the small drawing on each effect, `js/stills.js` the small pictures, kept between visits
+- `js/help.js` every explanation in the app: the info box and the Learn tab both read it. `js/learn.js` the Learn tab and its lessons
 
-**Add a picture or effect:** add one entry to `SCENES` or `EFFECTS`. The panel builds itself from those lists.
+**Add a picture or effect:** add one entry to `SCENES` or `EFFECTS`. The strip and the panel build themselves from those lists.
+Then explain it in `help.js` (`HELP_FX` or `HELP_SCENE`), and give an effect its small drawing in `faces.js`.
 Give a picture `pal:0` and it gets the Palette control; its shader then reads `uPal[0]` (dark sky) and `uPal[1..4]` (lamps). Add colours to `PALETTES`, at the end, so saved films keep theirs.
 A picture's `ear` entry says which of its controls follow the music by default.
+
+**The devices:** the strip runs left to right, as the picture does: pictures, effects, movers. Drag a dial up or down, Shift for fine steps, double-click to reset, click the number to type. The wave beside a dial lets a mover or the music turn it.
+Drag a title bar to reorder, double-click it to fold. Ctrl Alt L hides the strip. On the timeline it shows whatever is selected: a clip, a track, a sound or the whole film.
+A module is built again only when something it shows has changed (`keep` in `devices.js`): anything new it shows must be part of what `keep` compares.
 
 **Listening:** Microphone or interface works everywhere. This computer (system audio) works only in this local copy,
 in Chrome or Edge on Windows: choose Entire screen and switch on system audio. Sound played through an ASIO driver may not be included.
@@ -37,7 +45,7 @@ Press Timeline. Reels, single pictures, and your own videos, photos and songs go
 **Rules worth keeping:** a frame depends only on its place in the film, never on how you got there, so preview and export match.
 Times are in beats, except how far into a sound file a clip starts, which is in seconds. A clip holds an ordinary reel, so new pictures and effects work on the timeline by themselves.
 
-**Working like Ableton Live:** the mouse and keys follow Live's Arrangement. The full list of keys is on the Film tab.
+**Working like Ableton Live:** the mouse and keys follow Live's Arrangement. The full list of keys is under Learn, Keys.
 
 - A clip moves by its title bar and is trimmed at the ends of it. Dragging anywhere below the title bar, or in empty space, highlights time, across as many rows as you like.
 - Ctrl X, C, V, D, E, L and Delete work on what is highlighted, or on the chosen clip. Pasting and duplicating replace what was there. Dragging a clip over another still dissolves between them.
@@ -48,8 +56,8 @@ Times are in beats, except how far into a sound file a clip starts, which is in 
 Alt double-click to straighten it. Drag the background to highlight, then copy, paste or duplicate it, also onto a different control. The small squares round a highlight stretch, squash and tilt it. Right-click for shapes and exact values.
 Automation on a clip moves with the clip; on a track or the whole film it stays put, like Live with Lock Envelopes on. The Ctrl Shift commands (duplicate, delete, copy time) move all of it.
 
-**Racks:** Add, then Racks. Drag one onto a track. Under Effects a rack opens to show its Amount and everything inside; change it, name it and press Save rack to keep it with yours.
-Group these into a rack turns the single effects in use into one. Everything in a rack can be automated. In the data a rack sits in `fx` among the single effects and has its own `fx`; use `flatFx`, `fxParams` and `fxName` rather than assuming `EFFECTS[f.id]`.
+**Racks:** Add, then Racks. Drag one onto a track. In the strip a rack shows its Amount and everything inside; change it, name it and press Save rack to keep it with yours.
+Group into a rack turns the single effects in use into one. Everything in a rack can be automated. In the data a rack sits in `fx` among the single effects and has its own `fx`; use `flatFx`, `fxParams` and `fxName` rather than assuming `EFFECTS[f.id]`.
 To add a built-in one, add an entry to `RACKS` in `racks.js`.
 
 **Films:** Save a copy writes one `.grains` file with your videos and songs inside. Exporting needs Chrome or Edge.

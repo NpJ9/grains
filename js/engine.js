@@ -86,7 +86,7 @@ class Engine {
   }
   freeRig(r){ if(!r) return; const gl=this.gl, kill=t=>{gl.deleteTexture(t.tex);gl.deleteFramebuffer(t.fbo);};
     Object.values(r).forEach(t=>t?.tex&&kill(t)); Object.values(r.hist).forEach(kill); }
-  size(w,h){ if(this.main&&this.main.w===w&&this.main.h===h) return false; this.freeRig(this.main); this.main=this.rig(w,h); return true; }
+  size(w,h){ if(this.main&&this.main.w===w&&this.main.h===h) return false; this.freeRig(this.main); this.last=null; this.main=this.rig(w,h); return true; }
   listen(data){ const gl=this.gl; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D,this.ear.tex); gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,Ear.W,Ear.H,gl.RED,gl.UNSIGNED_BYTE,data); }
   // ---- drawing
   draw(key,dst,texs,un){
@@ -98,7 +98,7 @@ class Engine {
     ['uTex','uB','uC','uEar','uMedia'].forEach((n,i)=>{ if(texs[i]){ gl.activeTexture(gl.TEXTURE0+i); gl.bindTexture(gl.TEXTURE_2D,texs[i].tex); gl.uniform1i(loc(n),i); } });
     gl.uniform2f(loc('uRes'),w,h);
     for(const n in un){ const x=un[n], l=loc(n); if(l===null) continue;
-      if(typeof x==='number') gl.uniform1f(l,x); else if(n==='uP'){ const q=new Float32Array(6); q.set(x); gl.uniform1fv(l,q); }
+      if(typeof x==='number') gl.uniform1f(l,x); else if(n==='uP'){ const q=this.six??=new Float32Array(6); q.fill(0); q.set(x); gl.uniform1fv(l,q); }
       else if(n==='uPal') gl.uniform3fv(l,x);
       else if(x.length===3) gl.uniform3fv(l,x); else gl.uniform4fv(l,x); }
     gl.drawArrays(gl.TRIANGLES,0,3);

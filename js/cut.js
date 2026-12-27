@@ -18,15 +18,16 @@ const Cut = (() => {
     movers.forEach((m,i)=>{ out['m'+(i+1)]=wave(m.shape,m.sync?sec/bs()/m.beats:OFFS[i]+local/m.secs,i*50); });
     return Sound.at(film,sec,out);
   }
-  let soundSig='', reacting=0;
+  let soundSig='', reacting=0, rev=0, stale=true;      // rev: goes up with every change to the film. stale: some small pictures may be out of date
   // How far a clock has run by local second ls. Exact when the speed is steady; otherwise added up in small
   // steps from the start of the clip and remembered, so the answer is the same however you got there.
   const runs=new WeakMap(), tmp={};
   function run(o,s,x0,k,push,ls,base,movers){
     const link=o.m[s.k], drawn=o.a?.[s.k]; push=push&&reacting>0;
     if(!link&&!drawn&&!push) return x0+ls*o.p[s.k]*k;
-    const sig=JSON.stringify([o.p[s.k],link,drawn,movers,k,base,film.bpm,reacting,film.smooth,push||link?soundSig:0]);
-    let r=runs.get(o); if(!r||r.sig!==sig||r.n*STEP>ls+1e-9) runs.set(o,r={sig,n:0,x:0});
+    let r=runs.get(o); if(!r||r.rev!==rev||r.k!==k||r.base!==base||r.movers!==movers){     // something was changed since: is it something this clock depends on?
+      const sig=JSON.stringify([o.p[s.k],link,drawn,movers,k,base,film.bpm,reacting,film.smooth,push||link?soundSig:0]); if(r?.sig!==sig) runs.set(o,r={sig,n:0,x:0}); Object.assign(r,{rev,k,base,movers}); }
+    if(r.n*STEP>ls+1e-9) r.n=r.x=0;
     const e={move:1,age:1,react:reacting,when:0};
     const rate=u=>{ e.when=u/bs(); const q=srcAt(movers,base+u,u,tmp); return live(o,s,q,e)*k*(push?1+reacting*(.9*q.level+.5*q.hit):1); };
     const N=Math.floor(ls/STEP+1e-6); while(r.n<N){ r.x+=rate((r.n+.5)*STEP)*STEP; r.n++; }
@@ -139,7 +140,7 @@ const Cut = (() => {
     if(playing){
       T=Sound.now()/bs(); const L=film.loop, end=filmEnd(film);
       if(L.on&&L.b-L.a>.1&&T>=L.b){ T=L.a; engine.forget(); sound(); } else if(T>=end){ T=end; play(false); }
-      Timeline.playhead(T);
+      if(frameOf(T)!==shown) Timeline.playhead(T);          // it moves with the film: any more often only costs time
     }
     const f=frameOf(T); if(playing?f===shown&&!dirty:!dirty){ if(!playing) thumbs(now); return; }
     const gap=now-prev; prev=now;
@@ -156,18 +157,19 @@ const Cut = (() => {
   // ---- small pictures for clips
   const pics=new Map(); let thumbAt=0;       // clip id -> {sig,url}
   function thumbs(now){
-    if(now<thumbAt) return; thumbAt=now+60;
+    if(!stale||now<thumbAt) return; thumbAt=now+60; let wait=false;
     for(const t of film.tracks) for(const c of t.clips){ const l=c.patch.layers[0];
       const sig=JSON.stringify([c.patch.layers,c.patch.fx.filter(f=>f.on)]), had=pics.get(c.id); if(had?.sig===sig) continue;
       let url=SCENES[l.scene].own?files.get(l.file)?.poster||'':'';
-      if(!SCENES[l.scene].own){ if(!engine.all(engine.keysFor(c.patch))) continue; url=engine.still(c.patch,{t:7.3,frame:11,src:{},move:0,age:.8,react:0,phase:l=>l.seed+8},160,90); }
+      if(!SCENES[l.scene].own){ if(!engine.all(engine.keysFor(c.patch))){ wait=true; continue; } url=engine.still(c.patch,{t:7.3,frame:11,src:{},move:0,age:.8,react:0,phase:l=>l.seed+8},160,90); }
       pics.set(c.id,{sig,url}); Timeline.pic(c.id,url); return; }
+    stale=wait;
   }
 
   // ---- changes, undo and keeping
   const past=[], ahead=[]; let last='', saveT;
   const pack=()=>JSON.stringify(film,(k,v)=>typeof v==='number'?Math.round(v*1e5)/1e5:v);
-  function sense(){ reacting=film.sound.on&&Sound.heard(film)?film.react:0; soundSig=JSON.stringify([film.sound,film.sound.clips.map(c=>Sound.has(c.file))]); now_=null; dirty=true; }
+  function sense(){ reacting=film.sound.on&&Sound.heard(film)?film.react:0; soundSig=JSON.stringify([film.sound,film.sound.clips.map(c=>Sound.has(c.file))]); now_=null; dirty=stale=true; rev++; }
   const keep=()=>{ clearTimeout(saveT); saveT=setTimeout(()=>Vault.put('film','now',last),400); };
   function commit(){ const s=pack(), was=soundSig; sense(); if(s!==last){ if(last) past.push(last); if(past.length>120) past.shift(); ahead.length=0; last=s; keep(); if(playing&&was!==soundSig) sound(); } Timeline.draw(); }
   const touch=()=>{ sense(); Timeline.curves(); };

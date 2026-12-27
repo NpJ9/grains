@@ -1,7 +1,7 @@
 // The timeline on screen: tracks, clips, curves, sound, the playhead, and the panel's timeline views.
 const Timeline = (() => {
   const $=id=>document.getElementById(id), {el,slider,chips,svg,pic}=UI.kit, HEAD=()=>innerWidth<760?128:188;
-  let ppb=20, snap=true, dens=0, fixed=null, trip=false, drag=null, item=null, scroller, inner, timeEl, buttons={}, lastDown={t:0}, waves=new Map();
+  let ppb=20, snap=true, dens=0, fixed=null, trip=false, drag=null, scroller, inner, timeEl, buttons={}, lastDown={t:0}, waves=new Map();
   const F=()=>Cut.film, sec=b=>b*60/F().bpm;
   const clock=b=>{ const s=sec(b), m=Math.floor(s/60); return `${m}:${(s-m*60).toFixed(1).padStart(4,'0')}`; };
   const long=b=>{ const bars=b/F().bar; return bars>=1&&Math.abs(bars-Math.round(bars))<.01?`${Math.round(bars)} ${Math.round(bars)===1?'bar':'bars'}`:`${(+bars.toFixed(2))} bars`; };
@@ -35,7 +35,7 @@ const Timeline = (() => {
       scroller=el('div',{id:'tl'},inner=el('div',{id:'tin'})));
     inner.addEventListener('pointerdown',down); inner.addEventListener('pointermove',e=>{ if(!drag) Lanes.over(e); }); inner.addEventListener('pointerleave',()=>Lanes.leave()); inner.addEventListener('contextmenu',rightClick); scroller.addEventListener('scroll',ruler,{passive:true});
     scroller.addEventListener('wheel',e=>{ if(!e.ctrlKey&&!e.metaKey) return; e.preventDefault(); zoom(Math.exp(-e.deltaY*.004),e.clientX); },{passive:false});
-    $('grip').addEventListener('pointerdown',e=>{ e.preventDefault(); const y=e.clientY, h=$('dock').offsetHeight; hold(m=>{ document.body.style.setProperty('--dock',clamp(h+y-m.clientY,170,innerHeight-190)+'px'); Cut.resize(); }); });
+    $('grip').addEventListener('pointerdown',e=>{ e.preventDefault(); const y=e.clientY, h=$('dock').offsetHeight; hold(m=>{ document.body.style.setProperty('--dock',clamp(h+y-m.clientY,150,innerHeight-160-$('chain').offsetHeight)+'px'); Cut.resize(); }); });
     dropping(); new ResizeObserver(()=>{ if(Cut.on){ Cut.resize(); draw(); } }).observe($('dock')); new ResizeObserver(()=>Cut.resize()).observe($('stage'));
   }
   const full=()=>{ if(document.fullscreenElement) document.exitFullscreen(); else ($('stage').requestFullscreen?.()??Promise.reject()).catch(()=>UI.say('Full screen is not available here')); };
@@ -94,7 +94,7 @@ const Timeline = (() => {
     x.scale(d,d); x.font='13px Jost,sans-serif'; const bar=F().bar*ppb; let step=1; while(bar*step<54) step*=2;
     for(let n=Math.floor(left/bar/step)*step;n*bar<left+w;n+=step){ const X_=n*bar-left; x.fillStyle='#6b6162'; x.fillRect(X_,14,1,18); x.fillStyle='#b3aba6'; x.fillText(n+1,X_+5,29); }
   }
-  function playhead(b,quiet){ const p=$('phead'); if(!p) return; $('mark').style.left=Cut.mark*ppb+'px'; p.style.left=HEAD()+b*ppb+'px'; const n=Math.floor(b+1e-6); timeEl.textContent=`${Math.floor(n/F().bar)+1}.${n%F().bar+1}  ${clock(b)}`;
+  function playhead(b,quiet){ const p=$('phead'); if(!p) return; const m=Cut.mark*ppb+'px', M=$('mark'); if(M.style.left!==m) M.style.left=m; p.style.transform=`translateX(${HEAD()+b*ppb}px)`; const n=Math.floor(b+1e-6), t=`${Math.floor(n/F().bar)+1}.${n%F().bar+1}  ${clock(b)}`; if(timeEl.textContent!==t) timeEl.textContent=t;
     if(Cut.playing&&!quiet&&!drag){ const x=b*ppb-scroller.scrollLeft, w=scroller.clientWidth-HEAD(); if(x>w-20||x<0) scroller.scrollLeft=b*ppb-20; } }
   function pic_(id,url){ const s=$('k-'+id)?.querySelector('.strip'); if(s&&url) s.style.backgroundImage=`url(${url})`; }
 
@@ -157,19 +157,19 @@ const Timeline = (() => {
     const onto=e=>{ const at=document.elementsFromPoint(e.clientX,e.clientY), box=at.map(x=>x.closest?.('.clip.clip')).find(x=>x&&!x.classList.contains('sound')), row=at.map(x=>x.closest?.('.rowt[id^=row-]')).find(Boolean), id=row?.id.slice(4);
       return box?[box,Cut.byId(box.dataset.id)]:id==='film'?[row,{kind:'film'}]:row&&id!=='sound'?[row,Cut.byId(id)]:null; };
     const channel=e=>{ const row=document.elementsFromPoint(e.clientX,e.clientY).map(x=>x.closest?.('.rowt')).find(Boolean); let r=row; while(r&&!r.id) r=r.previousElementSibling; const id=r?.id.slice(4); return id==='film'?[r,{kind:'film'}]:r&&F().tracks.some(t=>t.id===id)?[r,Cut.byId(id)]:null; };   // a rack always goes on the track
-    dock.addEventListener('dragover',e=>{ if(!Cut.on||Cut.busy||!item&&!files(e)) return; e.preventDefault(); e.dataTransfer.dropEffect='copy'; if(item?.fx||item?.rack){ const q=item.rack?channel(e):onto(e); if(!q?.[0].classList.contains('onto')) clear(); q?.[0].classList.add('onto'); return; } const w=where(e); if(!w.l){ return clear(); } ghost??=el('div',{class:'ghost'}); if(ghost.parentNode!==w.l) w.l.append(ghost); ghost.style.left=X(w.start); ghost.style.width=X(item?.len||F().bar*4); });
+    dock.addEventListener('dragover',e=>{ if(!Cut.on||Cut.busy||!UI.carry&&!files(e)) return; e.preventDefault(); e.dataTransfer.dropEffect='copy'; if(UI.carry?.fx||UI.carry?.rack){ const q=UI.carry.rack?channel(e):onto(e); if(!q?.[0].classList.contains('onto')) clear(); q?.[0].classList.add('onto'); return; } const w=where(e); if(!w.l){ return clear(); } ghost??=el('div',{class:'ghost'}); if(ghost.parentNode!==w.l) w.l.append(ghost); ghost.style.left=X(w.start); ghost.style.width=X(UI.carry?.len||F().bar*4); });
     dock.addEventListener('dragleave',e=>{ if(!dock.contains(e.relatedTarget)) clear(); });
-    dock.addEventListener('drop',e=>{ if(!item&&!files(e)||Cut.busy) return; e.preventDefault(); if(item?.rack){ const q=channel(e), r=item.rack; item=null; clear(); if(q) Cut.addRack(r,q[1]); return; } if(item?.fx){ const q=onto(e), id=item.fx; clear(); if(q) Cut.addFx(id,q[1]); return; } const w=where(e); clear();
+    dock.addEventListener('drop',e=>{ if(!UI.carry&&!files(e)||Cut.busy) return; e.preventDefault(); if(UI.carry?.rack){ const q=channel(e), r=UI.carry.rack; UI.carry=null; clear(); if(q) Cut.addRack(r,q[1]); return; } if(UI.carry?.fx){ const q=onto(e), id=UI.carry.fx; clear(); if(q) Cut.addFx(id,q[1]); return; } const w=where(e); clear();
       const track=()=>w.track||(w.sound?undefined:Cut.newTrack());
-      if(item){ const it=item; setTimeout(()=>{ item=null; }); const info=it.file&&F().files.find(f=>f.id===it.file); if(info&&w.sound&&!Sound.has(info.id)) return Cut.addFiles([new File([Cut.files.get(info.id).blob],info.name)],{sound:true,start:w.start}); Cut.add(it,w.sound&&info?{sound:true,start:w.start}:{track:info?.kind==='sound'?undefined:track(),start:w.start}); }
+      if(UI.carry){ const it=UI.carry; setTimeout(()=>{ UI.carry=null; }); const info=it.file&&F().files.find(f=>f.id===it.file); if(info&&w.sound&&!Sound.has(info.id)) return Cut.addFiles([new File([Cut.files.get(info.id).blob],info.name)],{sound:true,start:w.start}); Cut.add(it,w.sound&&info?{sound:true,start:w.start}:{track:info?.kind==='sound'?undefined:track(),start:w.start}); }
       else { const list=[...e.dataTransfer.files]; if(list.length===1&&/\.grains$|\.json$/i.test(list[0].name)) return openFilm(list[0]); Cut.addFiles(list,{sound:w.sound,track:w.track,start:w.start}); } });
-    addEventListener('dragover',e=>{ if(Cut.on&&files(e)) e.preventDefault(); }); addEventListener('drop',e=>{ if(Cut.on&&files(e)&&!item&&!e.defaultPrevented){ e.preventDefault(); const q=[...e.dataTransfer.files]; if(!Cut.busy) q.length===1&&/\.grains$/i.test(q[0].name)?openFilm(q[0]):Cut.addFiles(q); } });
-    addEventListener('dragend',()=>{ item=null; clear(); });
+    addEventListener('dragover',e=>{ if(Cut.on&&files(e)) e.preventDefault(); }); addEventListener('drop',e=>{ if(Cut.on&&files(e)&&!UI.carry&&!e.defaultPrevented){ e.preventDefault(); const q=[...e.dataTransfer.files]; if(!Cut.busy) q.length===1&&/\.grains$/i.test(q[0].name)?openFilm(q[0]):Cut.addFiles(q); } });
+    addEventListener('dragend',()=>{ UI.carry=null; clear(); });
   }
   const openFilm=q=>Desktop?Desktop.drop(q):Cut.unbundle(q);
   let byHand=false;                         // after a mouse click, Space still means play
   addEventListener('pointerdown',()=>{ byHand=true; },true);
-  const rename=()=>{ const film=Cut.cur().kind==='film'; UI.go(film?'film':'picture'); const f=$(film?'f-name':'c-name'); f?.focus(); f?.select(); };
+  const rename=()=>{ const film=Cut.cur().kind==='film'; if(film) UI.go('film'); else if(Devices.shut) Devices.toggle(false); const f=$(film?'f-name':'c-name'); f?.focus(); f?.select(); };
   const pencil=v=>{ if(!Lanes.open.size) Lanes.toggleAll(); Lanes.pencil=v; state(); };
   let bAt=0; addEventListener('keyup',e=>{ if(Cut.on&&e.key.toLowerCase()==='b'&&bAt&&performance.now()-bAt>400) pencil(!Lanes.pencil); if(e.key.toLowerCase()==='b') bAt=0; });   // held down, B draws only for that long
   addEventListener('keydown',e=>{ if(e.key==='Alt'&&Cut.on) e.preventDefault(); });      // Alt is for bending and ignoring the grid, not the browser's menu
@@ -178,7 +178,7 @@ const Timeline = (() => {
     'c z':Cut.undo,'cs z':Cut.redo,'c y':Cut.redo,'c x':Area.cut,'c c':Area.copy,'c v':Area.paste,'c d':Area.duplicate,'c a':Area.all,'c e':Area.split,'c r':rename,
     'cs x':Area.cutTime,'cs c':Area.copyTime,'cs v':Area.pasteTime,'cs d':Area.doubleTime,'cs delete':Area.deleteTime,'cs backspace':Area.deleteTime,'c i':Area.addTime,
     'c l':()=>loop(),'cs l':Area.takeLoop,'c t':()=>$('add-track').click(),'ca f':()=>Area.fades(F().bar),'ca backspace':()=>Area.fades(0),'ca delete':()=>Area.fades(0),
-    'c delete':()=>wipeLane(),'c backspace':()=>wipeLane(),'c 1':()=>regrid(-1),'c 2':()=>regrid(1),'c 3':()=>{ trip=!trip; draw(); },'c 4':()=>{ snap=!snap; state(); UI.say(snap?'Snap on':'Snap off'); },'c 5':()=>regrid(0),
+    'c delete':()=>wipeLane(),'c backspace':()=>wipeLane(),' ?':()=>Learn.open('start'),'s ?':()=>Learn.open('start'),'c 1':()=>regrid(-1),'c 2':()=>regrid(1),'c 3':()=>{ trip=!trip; draw(); },'c 4':()=>{ snap=!snap; state(); UI.say(snap?'Snap on':'Snap off'); },'c 5':()=>regrid(0),
     ' delete':Area.remove,' backspace':Area.remove,' a':()=>Lanes.toggleAll(),' b':()=>{ bAt=performance.now(); pencil(!Lanes.pencil); },' u':()=>Lanes.toggle(Cut.cur().track||null),'a u':()=>Lanes.toggleAll(true),
     ' z':Area.zoom,' x':Area.unzoom,' w':()=>fit(),' s':Area.solo,' 0':Area.mute,' l':()=>loop(),' f':()=>full(),' home':()=>{ Cut.seek(0); scroller.scrollLeft=0; },
     ' +':()=>zoom(1.4),' =':()=>zoom(1.4),' -':()=>zoom(1/1.4),' escape':()=>{ if(Area.area){ Area.at(Area.here); } else choose('film'); },
@@ -203,50 +203,25 @@ const Timeline = (() => {
     const home=r.kind==='clip'?r.clip.id:who.clip; if(r.kind==='clip') who.clip=r.clip.id; else if(r.kind==='track'&&home&&r.track.clips.some(c=>c.id===home)) opts.unshift(['clip',Cut.byId(home).clip.name]);
     return el('div',{class:'who'},chips('Change',opts,r.kind==='sound'?'film':r.kind,v=>{ choose(v,v==='clip'?home:r.track?.id); },'who'));
   }
-  // Like Live's browser: one press only marks it, a double-click or Enter adds it.
-  const pick=(id,name,url,it)=>{ const b=pic(id,name,url,false,e=>{ document.querySelectorAll('.pic.ready').forEach(x=>x.classList.remove('ready')); if(e.detail===1) return b.classList.add('ready'); if(e.detail>2) return; it.rack?Cut.addRack(it.rack):it.fx?Cut.addFx(it.fx):Cut.add(it); }); b.removeAttribute('aria-pressed'); b.draggable=true; b.querySelector('img')?.setAttribute('draggable','false'); b.addEventListener('dragstart',e=>{ const info=it.file&&F().files.find(f=>f.id===it.file); item={...it,len:info?.dur?info.dur*F().bpm/60:F().bar*(info?4:8)}; e.dataTransfer.setData('text/plain',name); e.dataTransfer.effectAllowed='copy'; }); return b; };
-  let shelf='reels';
-  V.add=()=>{
-    const f=F(), S_=UI.stills, inp=el('input',{type:'file',id:'own-files',multiple:true,accept:'video/*,audio/*,image/*,.mkv',hidden:true,onchange:e=>{ Cut.addFiles([...e.target.files]); e.target.value=''; }});
-    const r=Cut.cur(), onto=r.kind==='clip'?r.clip.name:r.kind==='track'?r.track.name:'the whole film', reels=g=>REELS.map((q,i)=>q.group===g?pick('add-reel-'+i,q.name,S_['reel:'+i],{patch:q}):null), pictures=g=>PICTURES().filter(k=>SCENES[k].group===g||!SCENES[k].group&&(g==='film')===!!SCENES[k].by).map(k=>pick('add-pic-'+k,SCENES[k].name,UI.sceneStills[k],{scene:k}));
-    const sets=(make,cls)=>[['trail','Light trails and flares'],['light','Lights and grain'],['space','Space and laboratory'],['film','After the film-makers']].flatMap(([g,n])=>[el('h2',{},n),el('div',{class:'pics '+cls},make(g))]);
-    const show={
-      reels:()=>[hint('Finished looks, ready to use. Drag one onto a track, or double-click to add it at the marker.'),el('h2',{},'Yours'),el('div',{class:'pics'},pick('add-now','Playing live: '+App.patch.name,S_[App.current],{patch:App.patch}),App.mine.map((q,i)=>pick('add-mine-'+i,q.name,S_['mine:'+q.key],{patch:q.patch}))),...sets(g=>reels(g==='space'?undefined:g),'')],
-      pictures:()=>[hint('Single pictures to build your own look from. Drag one, or double-click it.'),...sets(pictures,'small')],
-      effects:()=>[hint(`Drag an effect onto a clip, a track or Whole film, or double-click to add it to ${onto}.`),el('div',{class:'pics'},Object.keys(EFFECTS).map(k=>pick('add-fx-'+k,EFFECTS[k].name,UI.fxStills[k],{fx:k})))],
-      racks:()=>[hint(`Several effects set up to work together. Drag one onto a track, or double-click to add it to ${onto}. Open it under Effects to change it and save your own.`),...UI.rackTiles((k,q,url)=>pick('add-rack-'+k,q.name,url,{rack:q}))],
-      own:()=>[hint('Videos, photos and songs from your computer. You can also drop them straight onto the timeline.'),el('button',{class:'btn main',id:'own-add',onclick:()=>inp.click()},'Choose files'),
-        f.files.length?el('div',{class:'pics',style:'margin-top:16px'},f.files.map(q=>pick('own-'+q.id,q.name+(q.gone?' (missing)':''),Cut.files.get(q.id)?.poster,{file:q.id}))):null],
-    }[shelf]();
-    return [el('div',{class:'who'},chips('Show',[['reels','Reels'],['pictures','Pictures'],['effects','Effects'],['racks','Racks'],['own','Your files']],shelf,v=>{ shelf=v; $('body').scrollTop=0; UI.draw(); $('body').scrollTop=0; },'shelf')),inp,...show];
-  };
-  V.picture=()=>{
-    const r=Cut.cur(), f=F();
-    if(r.kind==='sound'){ const c=r.clip; return [naming(c,'c-name','Name of this sound'),plainSet(S('gain','Volume',0,2,1),c,'c-gain'),plainSet(beats('in','Fade in',c.len-c.out),c,'c-in',()=>draw()),plainSet(beats('out','Fade out',c.len-c.in),c,'c-out',()=>draw()),hint('How strongly the film follows the music is under Film.')]; }
-    if(r.kind==='clip'){ const c=r.clip; return [who(),naming(c,'c-name','Name of this clip'),plainSet(beats('in','Fade in',c.len-c.out),c,'c-in',()=>draw()),plainSet(beats('out','Fade out',c.len-c.in),c,'c-out',()=>draw()),plainSet(S('pace','Speed',0,3,1),c,'c-pace'),el('h2',{},'Layers'),...V.layers().slice(1)]; }
-    if(r.kind==='track'){ const t=r.track, i=f.tracks.indexOf(t), mv=d=>()=>{ f.tracks.splice(i+d,0,f.tracks.splice(i,1)[0]); Cut.commit(); UI.draw(); };
-      return [who(),naming(t,'c-name','Name of this track'),UI.control(t,TRACK_PARAMS[0],'T'),el('div',{class:'pick'},el('span',{},'Expose over the tracks below as'),chips('Expose as',TRACK_BLENDS.map((b,n)=>[n,b]),t.blend,v=>{ t.blend=v; Cut.commit(); UI.draw(); },'T-blend')),
-        hint('Cover hides what is underneath. The others are double exposures.'),el('div',{class:'acts'},el('button',{class:'btn',id:'T-up',disabled:!i,onclick:mv(-1)},'Move up'),el('button',{class:'btn',id:'T-down',disabled:i===f.tracks.length-1,onclick:mv(1)},'Move down'),el('button',{class:'btn',id:'T-del',disabled:f.tracks.length<2,onclick:Cut.remove},'Remove track'))]; }
-    return [hint('Press a clip or a track on the timeline to change its picture.')];
-  };
+  const KEYLIST=()=>[...Desktop?[['Ctrl S','Save, with Shift to save as'],['Ctrl O, N','Open, or start a new film'],['Ctrl Shift R','Export a video'],['Ctrl T','Add a track'],['F11','Whole screen']]:[],['Space','Play from the marker, or stop'],['Shift Space','Carry on from where it stopped'],['Ctrl X, C, V','Cut, copy, paste'],['Ctrl D','Duplicate'],['Delete','Delete what is highlighted'],['Ctrl E','Split'],['Ctrl A','Highlight everything'],['Ctrl L','Loop what is highlighted'],['Ctrl R','Rename'],['Left, right','Nudge, with Shift to highlight more'],['Ctrl drag','Copy a clip'],
+        ['Ctrl Shift D','Duplicate time on every track'],['Ctrl Shift Delete','Delete time on every track'],['Ctrl I','Add empty time'],['A','Show automation'],['U','Automation for one track'],['B','Draw mode, or hold it for a moment'],['Alt drag a line','Bend it. Alt double-click straightens it'],['Alt while dragging','Ignore the grid'],['Shift while dragging','One direction only, and finer'],['Ctrl Delete','Clear a lane'],
+        ['Ctrl 1, 2','Finer or coarser grid'],['Ctrl 3, 4, 5','Triplets, snap, fixed grid'],['Z, X','Zoom to what is highlighted, and back'],['W','See the whole film'],['Ctrl wheel, + and -','Zoom'],['0','Turn a clip or track off'],['S','Solo a track'],['Ctrl Alt F','Fade in and out'],['F','Full screen'],['Ctrl Z, Y','Undo, redo']];
   let sure=false;
   V.film=()=>{
     const f=F(), after=()=>UI.draw(), pickOne=(label,k,opts)=>el('div',{class:'pick'},el('span',{},label),chips(label,opts,f[k],v=>{ f[k]=v; Cut.commit(); Cut.resize(); UI.draw(); },'f-'+k));
     const open=el('input',{type:'file',id:'open-film',accept:'.grains,.json',hidden:true,onchange:e=>{ const q=e.target.files[0]; e.target.value=''; if(q) Cut.unbundle(q); }});
     return [naming(f,'f-name','Name of the film'),
-      pickOne('Shape','ratio',Object.keys(RATIOS).map(k=>[k,k])),pickOne('Frames a second','fps',RATES.map(v=>[v,String(v)])),pickOne('Beats in a bar','bar',[3,4,5,6,7].map(v=>[v,String(v)])),UI.control(f,FILM_PARAMS[0],'f'),
+      pickOne('Shape','ratio',Object.keys(RATIOS).map(k=>[k,k])),pickOne('Frames a second','fps',RATES.map(v=>[v,String(v)])),pickOne('Beats in a bar','bar',[3,4,5,6,7].map(v=>[v,String(v)])),
       el('h2',{},'Following the song'),plainSet(S('react','Reaction',0,2,1),f,'f-react'),plainSet(S('smooth','Smoothness',0,1,.45),f,'f-smooth'),
-      hint(Sound.heard(f)?'To choose what follows what, press the wave beside any slider and pick Loudness, Bass, Mids, Highs or Hits.':'Drop a song on the Sound row and every clip starts to follow it.'),
+      hint(Sound.heard(f)?'To choose what follows what, press the wave beside any dial and pick Loudness, Bass, Mids, Highs or Hits.':'Drop a song on the Sound row and every clip starts to follow it.'),
       el('h2',{},'Keep it'),...Desktop?[hint(Desktop.file?`Saved as ${Desktop.file.name}, with your videos and songs inside it.`:'Not saved as a file yet. The app remembers it between visits, but only until you open another.'),
         el('div',{class:'acts'},[['save-film','Save',()=>Desktop.save()],['save-as','Save as',()=>Desktop.save(true)],['load-film','Open',()=>Desktop.open()],['new-film','New film',Desktop.fresh]].map(([id,t,f])=>el('button',{class:'btn',id,onclick:f},t)))]:[hint(Vault.kept?'The film is kept in this browser as you work. Save a copy to be safe, or to move it.':'This browser is not keeping the film. Save a copy before you close the page.'),
       el('div',{class:'acts'},el('button',{class:'btn',id:'save-film',onclick:()=>Export.keep()},'Save a copy'),open,el('button',{class:'btn',id:'load-film',onclick:()=>open.click()},'Open a film'),el('button',{class:'btn',id:'new-film',onclick:()=>{ if(!sure){ sure=true; UI.draw(); setTimeout(()=>{ sure=false; if($('new-film')) UI.draw(); },5000); } else { sure=false; Cut.clear(); } }},sure?'Clear this film?':'New film'))],
       el('h2',{},'While editing'),UI.choice('Detail','detail',[[0,'Auto'],[540,'Low'],[810,'Medium'],[1080,'High']]),hint('This changes only what you see here. Exports are always full size.'),
-      el('h2',{},'Keys'),el('dl',{},[...Desktop?[['Ctrl S','Save, with Shift to save as'],['Ctrl O, N','Open, or start a new film'],['Ctrl Shift R','Export a video'],['Ctrl T','Add a track'],['F11','Whole screen']]:[],['Space','Play from the marker, or stop'],['Shift Space','Carry on from where it stopped'],['Ctrl X, C, V','Cut, copy, paste'],['Ctrl D','Duplicate'],['Delete','Delete what is highlighted'],['Ctrl E','Split'],['Ctrl A','Highlight everything'],['Ctrl L','Loop what is highlighted'],['Ctrl R','Rename'],['Left, right','Nudge, with Shift to highlight more'],['Ctrl drag','Copy a clip'],
-        ['Ctrl Shift D','Duplicate time on every track'],['Ctrl Shift Delete','Delete time on every track'],['Ctrl I','Add empty time'],['A','Show automation'],['U','Automation for one track'],['B','Draw mode, or hold it for a moment'],['Alt drag a line','Bend it. Alt double-click straightens it'],['Alt while dragging','Ignore the grid'],['Shift while dragging','One direction only, and finer'],['Ctrl Delete','Clear a lane'],
-        ['Ctrl 1, 2','Finer or coarser grid'],['Ctrl 3, 4, 5','Triplets, snap, fixed grid'],['Z, X','Zoom to what is highlighted, and back'],['W','See the whole film'],['Ctrl wheel, + and -','Zoom'],['0','Turn a clip or track off'],['S','Solo a track'],['Ctrl Alt F','Fade in and out'],['F','Full screen'],['Ctrl Z, Y','Undo, redo']].flatMap(([a,b])=>[el('dt',{},a),el('dd',{},b)]))];
+      el('button',{class:'btn',id:'film-keys',style:'margin-top:20px',onclick:()=>Learn.open('keys')},'See all the keys')];
   };
   // Show a stretch of the film across the whole window.
   function frame(a,b){ ppb=clamp((scroller.clientWidth-HEAD()-30)/Math.max(.25,b-a),.5,400); draw(); scroller.scrollLeft=a*ppb-15; ruler(); }
   const scale=(p,x)=>{ ppb=p; draw(); scroller.scrollLeft=x; ruler(); };
-  return {init,draw,curves,wavePic,lane,head,HEAD,width,beatAt,toGrid,toEdges,grid,under,clipAt,frame,scale,hold,step:e=>snap&&!e?.altKey?grid():0,playhead,state,key,who,choose,fit,pic:pic_,clock,get ppb(){return ppb;},get box(){return scroller;}};
+  return {init,draw,curves,wavePic,lane,head,HEAD,width,beatAt,toGrid,toEdges,grid,under,clipAt,frame,scale,hold,step:e=>snap&&!e?.altKey?grid():0,playhead,state,key,who,choose,fit,KEYLIST,pic:pic_,clock,get ppb(){return ppb;},get box(){return scroller;}};
 })();
