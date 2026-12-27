@@ -63,7 +63,7 @@ const UI = (() => {
     m.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Escape'||e.key==='Tab'){ e.preventDefault(); shut(); } });
     document.body.append(m); m.style.left=Math.max(4,Math.min(x,innerWidth-m.offsetWidth-6))+'px'; m.style.top=Math.max(4,Math.min(y,innerHeight-m.offsetHeight-6))+'px'; addEventListener('pointerdown',away,true); inp.focus(); inp.select();
   }
-  let group='all'; const GROUPS=[['all','All'],['chamber','Bubble chamber'],['trail','Light trails'],['light','Lights'],['space','Space'],['film','Film-makers'],['mine','Yours']];
+  let group='all'; const GROUPS=[['all','All'],['lab','Experiments'],['chamber','Bubble chamber'],['trail','Light trails'],['light','Lights'],['space','Space'],['film','Film-makers'],['mine','Yours']];
   const reelPics=ok=>REELS.map((r,i)=>ok(r)?pic('reel-'+i,r.name,stills['reel:'+i],App.current==='reel:'+i,()=>App.load('reel:'+i)):null).filter(Boolean);
   // ---- tabs
   const views={
@@ -96,7 +96,7 @@ const UI = (() => {
       const tile=(id,label,url,it,help,more='')=>{ const quick=aim?.replace&&(it.scene||it.file), b=pic(id,label,url,!!quick&&(it.file?aim.replace.file===it.file:aim.replace.scene===it.scene),e=>{ document.querySelectorAll('.pic.ready').forEach(x=>x.classList.remove('ready')); if(quick) return use(it); if(e.detail===1) return b.classList.add('ready'); if(e.detail<=2) use(it); });
         if(!quick) b.removeAttribute('aria-pressed'); if(help) b.dataset.i=help; if(it.fx) b.style.setProperty('--c',Help.color(it.fx)); b.dataset.find=(label+' '+more+' '+(help&&Help.get(help)?.d||'')).toLowerCase(); b.draggable=true; b.querySelector('img')?.setAttribute('draggable','false');
         b.addEventListener('dragstart',e=>{ const info=it.file&&f.files.find(q=>q.id===it.file); carry={...it,len:live?0:info?.dur?info.dur*f.bpm/60:f.bar*(info?4:8)}; e.dataTransfer.setData('text/plain',label); e.dataTransfer.effectAllowed='copy'; }); return b; };
-      const sets=(make,cls,reels)=>[...(reels?[['chamber','Out of the bubble chamber']]:[]),['trail','Light trails and flares'],['light','Lights and grain'],['space','Space and laboratory'],['film','After the film-makers']].flatMap(([g,n])=>[el('h2',{},n),el('div',{class:'pics '+cls},make(g))]);
+      const sets=(make,cls,reels)=>[...(reels?[['lab','Experiments, wired to the sound'],['chamber','Out of the bubble chamber']]:[]),['trail','Light trails and flares'],['light','Lights and grain'],['space','Space and laboratory'],['film','After the film-makers']].flatMap(([g,n])=>[el('h2',{},n),el('div',{class:'pics '+cls},make(g))]);
       const inp=el('input',{type:'file',id:'own-files',multiple:true,accept:'video/*,audio/*,image/*,.mkv',hidden:true,onchange:e=>{ Cut.addFiles([...e.target.files]); e.target.value=''; }}), hint=t=>el('p',{class:'hint'},t), own=l=>l.map(q=>tile('own-'+q.id,q.name+(q.gone?' (missing)':''),Cut.files.get(q.id)?.poster,{file:q.id}));
       const show={
         reels:()=>[hint('Finished looks, ready to use. Drag one onto a track, or double-click to add it at the marker.'),el('h2',{},'Yours'),el('div',{class:'pics'},tile('add-now','Playing live: '+App.patch.name,stills[App.current],{patch:App.patch}),App.mine.map((q,i)=>tile('add-mine-'+i,q.name,stills['mine:'+q.key],{patch:q.patch}))),...sets(g=>REELS.map((q,i)=>(q.group||'space')===g?tile('add-reel-'+i,q.name,stills['reel:'+i],{patch:q},'',q.note):null),'',true)],

@@ -1,4 +1,4 @@
-// Twenty mixes built on the Bubble chamber picture. They began as random combinations, the best of which were kept and tuned.
+// First, twenty mixes built on the Bubble chamber picture. They began as random combinations, the best of which were kept and tuned.
 // Their movers run in tempo: m1 over eight bars, m2 over four, m4 a pulse on every bar.
 const IN_TEMPO=[{shape:0,sync:1,beats:32},{shape:1,sync:1,beats:16},{shape:2,sync:1,beats:4},{shape:3,sync:1,beats:4}];
 const CHAMBER_REELS=[
@@ -91,3 +91,115 @@ reel('Coronal discharge','Lightning over a dark sun',[
 ];
 CHAMBER_REELS.forEach(r=>r.group='chamber');
 REELS.push(...CHAMBER_REELS);
+
+// Experiments: any pictures, any blend, effects in any order. Unlike the others they are wired to the sound by hand:
+// bass, mids, highs, hit and level move them, and m1 to m4 drift in tempo, so they also live in silence.
+const lab=(order,...a)=>{ const r=reel(...a,IN_TEMPO), first=order.split(' '); r.fx=[...first.map(id=>r.fx.find(f=>f.id===id)),...r.fx.filter(f=>!first.includes(f.id))]; return r; };
+const LAB_REELS=[
+lab('echo tv disp','Solar pool','A sun sunk in bright water. The bass makes it breathe',[
+  L('spectra',{a:.76,b:.78,c:.14,level:.39,size:.81,hue:170,sat:1.01,speed:.87,mir:4,seg:12,mang:-51.6,moff:-.11},{size:['bass',.12],mang:['m1',.2],level:['m2',.03]},{seed:0}),
+  L('water',{a:.39,b:.44,c:.19,level:.31,size:.71,sat:1.47,speed:.47},{b:['mids',.5],a:['m2',.2],level:['m2',.03]},{blend:4,seed:323})],
+  {echo:{trail:.55,zoom:.24,twist:.03,hue:.36},tv:{lines:.48,curve:.25,bleed:.26,track:.2},disp:{amt:.25,rad:.63},hal:{glow:.8,rad:.52,warm:.1,knee:.19},stock:{type:2,amt:.55,con:1.09,fade:.13},dust:{dust:.22,scr:.38,hair:.26},grain:{amt:.48,size:1.69,col:.05},gate:{vig:.33}},{hal:{glow:['m2',.05]},echo:{zoom:['hit',.2]}}),
+lab('rev focus tv','Test card','A wheel of colour that will not tune in',[
+  L('curves',{a:.5,b:.36,c:.39,level:1.04,size:1.2,turn:180,hue:-140,sat:1.15,speed:.85},{b:['mids',.4],turn:['m1',.15]},{seed:206}),
+  L('lines',{a:.77,b:.88,c:.11,level:.61,size:.67,sat:1.32,speed:.69,mir:7,seg:12,mang:31.1,moff:-.02},{a:['m2',.2]},{blend:4,seed:372})],
+  {rev:{amt:.68,pt:.63,split:.63},focus:{amt:.29,edge:.54},tv:{lines:.23,curve:.11,bleed:.26,track:.29},hal:{glow:.88,rad:.54,warm:.26,knee:.12},stock:{type:3,amt:.53,con:1.11,fade:.18},dust:{dust:.45,scr:.25,hair:.16},grain:{amt:.55,size:1.51,col:.38},gate:{vig:.4}},{tv:{track:['hit',.7]},rev:{pt:['bass',.25]}}),
+lab('mirror rev flare','Circuit bent','Your sound drawn as a square, folded round a galaxy',[
+  L('soundtrack',{a:.6,b:.1,c:.15,level:.74,size:2.01,turn:180,hue:170,sat:.91,speed:.91},{b:['m2',.3],level:['m2',.03]},{seed:375}),
+  L('galaxy',{a:.4,b:.32,c:.38,level:.7,size:1.68,turn:180,hue:-140,sat:1.47,speed:.61},{size:['bass',.15],turn:['m1',.2],level:['m2',.03]},{blend:4,seed:58})],
+  {mirror:{mode:4,seg:4,ang:-75.73,off:-.08},rev:{amt:.63,pt:.64,split:.26},flare:{str:.56,ghost:.32},hal:{glow:.69,rad:.49,warm:.24,knee:.21},stock:{type:2,amt:.65,con:1.22,fade:.26},dust:{dust:.22,scr:.19,hair:.27},grain:{amt:.48,size:1.45,col:.25},gate:{vig:.45}},{hal:{glow:['m2',.05]},mirror:{ang:['m1',.12]},flare:{str:['highs',.6]}}),
+lab('leak rev','Emerald star','Wires and neon in a green dark',[
+  L('lines',{a:.28,b:.84,c:.9,level:.84,size:1.28,turn:40,sat:1.39,speed:.87,mir:4,seg:6,mang:-49.02,moff:.12},{b:['bass',.35],mang:['m1',.12]},{seed:348}),
+  L('neon',{a:.64,b:.82,c:.84,level:.48,size:.56,turn:90,hue:-140,sat:.71,speed:.62},{a:['hit',.7]},{blend:5,seed:215})],
+  {leak:{amt:.29,hue:120},rev:{amt:.53,pt:.51,split:.63},hal:{glow:.98,rad:.45,warm:.66,knee:.33},stock:{type:10,amt:.65,con:1.23,fade:.17},dust:{dust:.16,scr:.38,hair:.05},grain:{amt:.49,size:1.61,col:.32},gate:{vig:.45}},{rev:{pt:['m2',.15]}}),
+lab('disp swoosh','Taxi window','City rain dragged sideways by every hit',[
+  L('inner',{a:.2,b:.33,c:.91,level:1.12,size:.6,hue:-140,sat:1.08,speed:.32},{a:['bass',.4]},{seed:255}),
+  L('bokeh',{a:.4,b:.77,c:.29,level:.53,size:1.17,sat:1.07,speed:1.38},{a:['m1',.2]},{blend:4,seed:87}),
+  L('whip',{a:.37,b:.61,c:.22,level:.38,size:3.03,turn:-25,hue:120,sat:.99,speed:.32,pal:4,mir:4,seg:5,mang:-80.81,moff:-.06},{b:['m2',.2]},{blend:4,seed:334})],
+  {disp:{amt:.41,rad:.51},swoosh:{len:.39,ang:-62.72,bend:-.02,keep:.69},hal:{glow:1.14,rad:.72,warm:.47,knee:.26},stock:{type:10,amt:.46,con:1.18,fade:.21},dust:{dust:.19,scr:.34,hair:.16},grain:{amt:.42,size:1.67,col:.25},gate:{vig:.41}},{swoosh:{len:['hit',.5]},disp:{amt:['highs',.4]}}),
+lab('flare','Seed head','Spiral dots inside a spinning zoom',[
+  L('burst',{a:.57,b:.64,c:.63,level:.48,size:3.63,hue:-140,sat:.7,speed:.65,pal:7},{a:['hit',.4],b:['m1',.3],level:['m2',.03]},{seed:252}),
+  L('moon',{a:.89,b:.2,c:.4,level:.36,size:1.86,turn:180,hue:-140,sat:1.42,speed:1.33},{level:['m2',.03]},{blend:5,seed:235}),
+  L('dots',{a:.65,b:.5,c:.17,level:.45,size:3.32,turn:40,hue:170,sat:1.16,speed:.85},{b:['bass',.55],c:['m2',.3],level:['m2',.03]},{seed:294})],
+  {flare:{str:.65,ghost:.48},hal:{glow:.63,rad:.55,warm:.29,knee:.11},stock:{type:5,amt:.66,con:1.07,fade:.12},dust:{dust:.37,scr:.15,hair:.13},grain:{amt:.55,size:1.55,col:.07},gate:{vig:.5}},{hal:{glow:['m2',.05]},flare:{str:['highs',.5]}}),
+lab('rev disp','Loom','Threads of colour, woven tighter by the bass',[
+  L('whip',{a:.85,b:.25,c:.91,level:1,size:2.27,turn:90,sat:1.02,speed:1.24,pal:9,mir:2,seg:12,mang:-47.54,moff:-.29},{b:['bass',.4]},{seed:136}),
+  L('curves',{a:.26,b:.63,c:.57,level:.52,size:2.72,turn:90,hue:-60,sat:1.48,speed:1.24,mir:4,seg:6,mang:83.85,moff:.27},{b:['m1',.3]},{blend:4,seed:335}),
+  L('lines',{a:.51,b:.54,c:.22,level:.47,size:.83,sat:.61,speed:.69,mir:4,seg:12,mang:-81.55,moff:.27},{a:['m2',.2]},{blend:5,seed:190})],
+  {rev:{amt:.9,pt:.53,split:.6},disp:{amt:.33,rad:.15},hal:{glow:1.29,rad:.57,warm:.59,knee:.14},stock:{type:10,amt:.67,con:1.17,fade:.13},dust:{dust:.34,scr:.17,hair:.12},grain:{amt:.5,size:1.62,col:.09},gate:{vig:.41}},{disp:{amt:['hit',.6]}}),
+lab('flare focus swoosh','Acid rain','Green city light coming down in sheets',[
+  L('inner',{a:.42,b:.44,c:.56,level:1.13,size:.99,turn:-25,hue:170,sat:.71,speed:.36},{a:['bass',.35]},{seed:377}),
+  L('tunnel',{a:.39,b:.76,c:.72,level:.9,size:1.2,hue:120,sat:.87,speed:.84,pal:2,mir:5,seg:5,mang:-47.5,moff:.18},{a:['m2',.2],b:['m1',.2]},{blend:3,seed:38})],
+  {flare:{str:.47,ghost:.54},focus:{amt:.14,edge:.78},swoosh:{len:.63,ang:-64.18,bend:.4,keep:.68},hal:{glow:1.01,rad:.76,warm:.72,knee:.2},stock:{type:12,amt:.57,con:1.01,fade:.29},dust:{dust:.24,scr:.3,hair:.12},grain:{amt:.51,size:1.8,col:.13},gate:{vig:.37}},{swoosh:{len:['hit',.4],ang:['m1',.06]}}),
+lab('warp','Synapse','Lightning running between soft islands',[
+  L('orbs',{a:.61,b:.54,c:.13,level:1.12,size:1.06,hue:170,sat:.61,speed:1.19},{size:['m1',.05]},{seed:18}),
+  L('orbits',{a:.87,b:.87,c:.35,level:.76,size:1.43,hue:170,sat:1.13,speed:.41},{b:['mids',.4],size:['bass',.14]},{blend:1,seed:179})],
+  {warp:{amt:.53,size:1.65,speed:.21},hal:{glow:.92,rad:.73,warm:.49,knee:.11},stock:{type:3,amt:.83,con:1.17,fade:.19},dust:{dust:.16,scr:.18,hair:.18},grain:{amt:.56,size:1.75,col:.38},gate:{vig:.49}},{warp:{amt:['bass',.3]},hal:{glow:['hit',.5]}}),
+lab('leak disp flare','Highway to the sun','Tail lights pouring out of a magenta glare',[
+  L('motorway',{a:.52,b:.68,c:.08,level:.74,size:1.67,sat:1.01,speed:.88,pal:0},{a:['level',.5],b:['m1',.2],level:['m2',.03]},{seed:379}),
+  L('inner',{a:.45,b:.31,c:.41,level:.54,size:1.75,turn:-25,sat:1.39,speed:1.31},{a:['bass',.45],b:['m2',.3],level:['m2',.03]},{blend:4,seed:274})],
+  {leak:{amt:.45,hue:-90},disp:{amt:.4,rad:.44},flare:{str:.49,ghost:.55},hal:{glow:1.06,rad:.64,warm:.51,knee:.25},stock:{type:2,amt:.46,con:1.24,fade:.21},dust:{dust:.29,scr:.34,hair:.24},grain:{amt:.5,size:1.63,col:.07},gate:{vig:.39}},{hal:{glow:['m2',.05]},flare:{str:['highs',.5]}}),
+lab('swoosh warp','Jellyfish','Loops of light blooming over a night sea',[
+  L('snaps',{a:.41,b:.85,c:.59,level:1.11,size:.7,turn:180,hue:170,sat:.63,speed:.5,pal:10},{a:['hit',.5],b:['m1',.3]},{seed:347}),
+  L('moon',{a:.64,b:.21,c:.25,level:.4,size:2.41,hue:120,sat:1.38,speed:1.31},{x:['m1',.1]},{seed:125})],
+  {swoosh:{len:.4,ang:63.35,bend:-.77,keep:.68},warp:{amt:.18,size:1.08,speed:.67},hal:{glow:.8,rad:.73,warm:.27,knee:.25},stock:{type:10,amt:.87,con:1.04,fade:.32},dust:{dust:.22,scr:.11,hair:.23},grain:{amt:.47,size:1.69,col:.35},gate:{vig:.39}},{warp:{amt:['bass',.35]},swoosh:{ang:['m1',.08]}}),
+lab('mirror tv warp','Third eye','Hot pink and blue, staring back',[
+  L('ghosts',{a:.83,b:.22,c:.3,level:1.12,size:3.35,hue:-60,sat:.72,speed:1.21,pal:5},{size:['m1',.08]},{seed:196}),
+  L('painted',{a:.44,b:.24,c:.86,level:.6,size:3.63,turn:-25,hue:-60,sat:1.14,speed:.66,mir:4,seg:12,mang:7.61,moff:.21},{mang:['m1',.15]},{blend:2,seed:219}),
+  L('inner',{a:.54,b:.58,c:.22,level:.91,size:1.27,turn:40,hue:-60,sat:.98,speed:.66},{a:['bass',.5],b:['m2',.3]},{blend:2,seed:92})],
+  {mirror:{mode:2,seg:4,ang:-6.09,off:-.26},tv:{lines:.42,curve:.29,bleed:.42,track:.32},warp:{amt:.41,size:.99,speed:.47},hal:{glow:.84,rad:.73,warm:.4,knee:.34},stock:{type:2,amt:.6,con:1.15,fade:.3},dust:{dust:.38,scr:.31,hair:.12},grain:{amt:.48,size:1.36,col:.21},gate:{vig:.41}},{warp:{amt:['mids',.3]},tv:{track:['hit',.6]}}),
+lab('warp','Peacock','Concentric feathers with squiggles let loose on top',[
+  L('whip',{a:.43,b:.79,c:.6,level:.99,size:.65,sat:.89,speed:.58,pal:7,mir:5,seg:8,mang:26.34,moff:-.07},{b:['bass',.4]},{seed:213}),
+  L('squiggle',{a:.47,b:.33,c:.64,level:.52,size:2.29,turn:180,hue:45,sat:1.14,speed:.35,pal:9},{b:['mids',.4]},{blend:2,seed:354}),
+  L('tunnel',{a:.36,b:.43,c:.92,level:.52,size:.69,turn:40,hue:45,sat:1.29,speed:.94,pal:1},{c:['m1',.3]},{seed:224})],
+  {warp:{amt:.17,size:1.1,speed:.31},hal:{glow:.92,rad:.41,warm:.19,knee:.32},stock:{type:10,amt:.78,con:1.09,fade:.2},dust:{dust:.21,scr:.39,hair:.23},grain:{amt:.4,size:1.69,col:.26},gate:{vig:.3}},{warp:{amt:['m2',.2]},hal:{glow:['hit',.45]}}),
+lab('echo disp','Event horizon','Star trails wound into the middle by a slow echo',[
+  L('galaxy',{a:.49,b:.74,c:.93,level:.88,size:.65,turn:90,hue:170,sat:.91,speed:1.05},{c:['bass',.7],turn:['m1',.12]},{seed:220}),
+  L('nebula',{a:.41,b:.85,c:.83,level:.95,size:1.23,hue:170,sat:.84,speed:.65},{c:['m2',.3]},{blend:5,seed:336})],
+  {echo:{trail:.7,zoom:-.41,twist:-.49,hue:.39},disp:{amt:.18,rad:.79},hal:{glow:.83,rad:.73,warm:.42,knee:.12},stock:{type:3,amt:.82,con:1.25,fade:.25},dust:{dust:.32,scr:.36,hair:.22},grain:{amt:.51,size:1.62,col:.31},gate:{vig:.45}},{echo:{twist:['m1',.3],zoom:['hit',.25]}}),
+lab('warp','Storm cell','Lightning caught inside blue cloud',[
+  L('embers',{a:.25,b:.43,c:.09,level:.9,size:2.08,turn:40,hue:-140,sat:1.41,speed:.51},{b:['hit',.8],a:['bass',.4]},{seed:295}),
+  L('water',{a:.31,b:.61,c:.27,level:.74,size:3.22,turn:180,sat:1.11,speed:.53},{b:['m1',.3]},{seed:292})],
+  {warp:{amt:.54,size:.46,speed:.27},hal:{glow:.61,rad:.52,warm:.3,knee:.14},stock:{type:1,amt:.7,con:1.18,fade:.25},dust:{dust:.39,scr:.24,hair:.09},grain:{amt:.51,size:1.71,col:.26},gate:{vig:.45}},{warp:{amt:['m2',.25]},hal:{glow:['hit',.6]}}),
+lab('focus','Lilac engine','A violet turbine with lamps in its blades',[
+  L('tunnel',{a:.43,b:.81,c:.14,level:.92,size:1.67,sat:1.24,speed:1.31,pal:8,mir:4,seg:6,mang:57.14,moff:.04},{a:['bass',.35],mang:['m1',.2]},{seed:234}),
+  L('planet',{a:.89,b:.64,c:.85,level:.85,size:3.53,hue:-140,sat:1.36,speed:1.23,mir:7,seg:3,mang:-19.15,moff:-.24},{size:['m1',.06]},{blend:4,seed:357})],
+  {focus:{amt:.13,edge:.38},hal:{glow:.93,rad:.55,warm:.13,knee:.32},stock:{type:11,amt:.59,con:1.02,fade:.25},dust:{dust:.16,scr:.21,hair:.26},grain:{amt:.44,size:1.7,col:.1},gate:{vig:.45}},{hal:{glow:['m4',.2]}}),
+lab('rev','Oil slick galaxy','Every colour at once, pouring down the plughole',[
+  L('galaxy',{a:.26,b:.21,c:.77,level:.86,size:3.16,turn:180,sat:1.18,speed:.85},{turn:['m1',.2],c:['bass',.5],level:['m2',.03]},{seed:195}),
+  L('motorway',{a:.71,b:.34,c:.31,level:.59,size:.63,hue:120,sat:.94,speed:.99,pal:3,mir:4,seg:5,mang:59.07,moff:-.15},{a:['hit',.4],level:['m2',.03]},{blend:4,seed:33})],
+  {rev:{amt:.87,pt:.38,split:.1},hal:{glow:.79,rad:.49,warm:.5,knee:.29},stock:{type:12,amt:.58,con:1.24,fade:.25},dust:{dust:.21,scr:.29,hair:.2},grain:{amt:.44,size:1.89,col:.25},gate:{vig:.31}},{hal:{glow:['m2',.05]},rev:{pt:['m2',.18]}}),
+lab('swoosh focus mirror','Voltage','Pink lightning folded into a flower',[
+  L('stars',{a:.85,b:.47,c:.8,level:.72,size:1.54,turn:180,hue:-60,sat:1.45,speed:.39,mir:8,seg:6,mang:76.25,moff:.04},{a:['m2',.15],level:['m2',.03]},{seed:160}),
+  L('motorway',{a:.59,b:.11,c:.81,level:.52,size:3.35,turn:180,sat:1.25,speed:.42,pal:6},{b:['bass',.4],level:['m2',.03]},{blend:3,seed:49}),
+  L('eclipse',{a:.24,b:.76,c:.63,level:.41,size:3.35,turn:90,hue:170,sat:.84,speed:.6},{b:['mids',.4],level:['m2',.03]},{blend:4,seed:212})],
+  {swoosh:{len:.56,ang:-24.87,bend:-.06,keep:.26},focus:{amt:.17,edge:.46},mirror:{mode:4,seg:3,ang:-89.98,off:.25},hal:{glow:.96,rad:.72,warm:.38,knee:.3},stock:{type:10,amt:.6,con:1.03,fade:.33},dust:{dust:.26,scr:.18,hair:.1},grain:{amt:.47,size:1.32,col:.19},gate:{vig:.41}},{hal:{glow:['m2',.05]},mirror:{ang:['m1',.1]},swoosh:{len:['hit',.35]}}),
+lab('flare warp focus','Moonrise, wrong planet','Airbrushed spheres sliding behind a cut-out eclipse',[
+  L('eclipse',{a:.79,b:.18,c:.57,level:.88,size:1.77,turn:40,hue:-60,sat:1.02,speed:.45,mir:4,seg:3,mang:-37.83,moff:-.3},{c:['hit',.8],b:['bass',.4]},{seed:3}),
+  L('orbs',{a:.44,b:.18,c:.63,level:.82,size:3.63,hue:-60,sat:.67,speed:.42},{size:['m1',.1]},{blend:2,seed:149})],
+  {flare:{str:.35,ghost:.35},warp:{amt:.31,size:2.36,speed:.42},focus:{amt:.28,edge:.74},hal:{glow:.61,rad:.46,warm:.82,knee:.26},stock:{type:10,amt:.51,con:1.13,fade:.2},dust:{dust:.28,scr:.38,hair:.15},grain:{amt:.51,size:1.61,col:.23},gate:{vig:.44}},{warp:{amt:['bass',.3]}}),
+lab('mirror','Tapestry','A corridor of light woven into a carpet',[
+  L('corridor',{a:.88,b:.24,c:.64,level:.83,size:1.05,turn:180,hue:170,sat:1.35,speed:1.01},{b:['bass',.4],c:['m1',.4]},{seed:98}),
+  L('whip',{a:.34,b:.44,c:.43,level:.74,size:.63,hue:170,sat:1.34,speed:1.22,pal:7,mir:6,seg:4,mang:73.36,moff:.19},{a:['m2',.3]},{seed:91})],
+  {mirror:{mode:7,seg:12,ang:57.23,off:.06},hal:{glow:.93,rad:.74,warm:.61,knee:.3},stock:{type:1,amt:.81,con:1.11,fade:.12},dust:{dust:.24,scr:.17,hair:.14},grain:{amt:.53,size:1.63,col:.12},gate:{vig:.35}},{mirror:{ang:['m1',.08],off:['m2',.1]}}),
+lab('flare','Laser floor','Beams from the back of the club, lamps under your feet',[
+  L('motorway',{a:.32,b:.2,c:.86,level:.99,size:2.08,turn:180,hue:170,sat:1.44,speed:1.19,pal:1},{a:['level',.5],c:['m2',.3]},{seed:142}),
+  L('console',{a:.44,b:.31,c:.61,level:.47,size:2.97,hue:120,sat:.91,speed:1.12},{a:['hit',.8]},{blend:2,seed:70}),
+  L('beam',{a:.7,b:.73,c:.17,level:.85,size:.76,turn:40,hue:45,sat:.76,speed:.45},{b:['bass',.5]},{blend:5,seed:348})],
+  {flare:{str:.57,ghost:.42},hal:{glow:.96,rad:.43,warm:.28,knee:.21},stock:{type:8,amt:.78,con:1.1,fade:.34},dust:{dust:.37,scr:.26,hair:.09},grain:{amt:.41,size:1.52,col:.21},gate:{vig:.31}},{flare:{str:['highs',.6]}}),
+lab('mirror disp','Northern star','Night traffic folded into a snowflake',[
+  L('whip',{a:.54,b:.3,c:.54,level:1.1,size:1.46,turn:180,hue:-60,sat:1.45,speed:1.35,pal:4},{b:['bass',.3]},{seed:182}),
+  L('silk',{a:.2,b:.28,c:.7,level:.87,size:3.6,turn:90,hue:45,sat:.68,speed:.87,pal:6,mir:5,seg:3,mang:51.62,moff:-.26},{b:['m2',.3]},{blend:5,seed:240})],
+  {mirror:{mode:4,seg:8,ang:-47.56,off:.12},disp:{amt:.28,rad:.05},hal:{glow:1.16,rad:.68,warm:.66,knee:.18},stock:{type:10,amt:.75,con:1.22,fade:.24},dust:{dust:.16,scr:.19,hair:.23},grain:{amt:.43,size:1.34,col:.35},gate:{vig:.36}},{mirror:{ang:['m1',.15]},disp:{amt:['hit',.5]}}),
+lab('echo disp rev','Radioactive','A green sun, eaten away from the inside',[
+  L('sun',{a:.38,b:.59,c:.43,level:.8,size:1.15,hue:170,sat:1.4,speed:.52},{c:['bass',.45],b:['m2',.3],level:['m2',.03]},{seed:330}),
+  L('night',{a:.73,b:.8,c:.81,level:.29,size:2.2,hue:45,sat:.95,speed:1.3,mir:1,seg:12,mang:6.13,moff:-.1},{b:['m1',.2],level:['m2',.03]},{blend:5,seed:363}),
+  L('hills',{a:.9,b:.31,c:.62,level:.47,size:.74,turn:180,hue:120,sat:.65,speed:1.16},{a:['m2',.2],level:['m2',.03]},{blend:5,seed:14})],
+  {echo:{trail:.8,zoom:.1,twist:-.11,hue:.05},disp:{amt:.36,rad:.95},rev:{amt:.61,pt:.55,split:.53},hal:{glow:.7,rad:.7,warm:.49,knee:.31},stock:{type:0,amt:.62,con:1.08,fade:.22},dust:{dust:.18,scr:.32,hair:.23},grain:{amt:.53,size:1.7,col:.27},gate:{vig:.3}},{hal:{glow:['m2',.05]},rev:{pt:['m1',.12]},echo:{zoom:['hit',.25]}}),
+lab('warp rev','Broken monitor','Three colours sliding off the screen',[
+  L('forms',{a:.53,b:.47,c:.36,level:1.03,size:1.58,turn:90,hue:-60,sat:.83,speed:1.28},{b:['m1',.3],c:['m2',.3]},{seed:254}),
+  L('spectra',{a:.77,b:.89,c:.75,level:.61,size:1.26,sat:1.44,speed:.58},{b:['bass',.4],a:['m2',.2]},{blend:2,seed:241})],
+  {warp:{amt:.52,size:1.7,speed:.37},rev:{amt:.54,pt:.63,split:.7},hal:{glow:.82,rad:.49,warm:.21,knee:.22},stock:{type:10,amt:.54,con:1.01,fade:.14},dust:{dust:.39,scr:.13,hair:.27},grain:{amt:.5,size:1.87,col:.28},gate:{vig:.43}},{warp:{amt:['hit',.5]}}),
+];
+LAB_REELS.forEach(r=>r.group='lab');
+REELS.push(...LAB_REELS);

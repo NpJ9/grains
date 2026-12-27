@@ -121,10 +121,11 @@ vec3 scene(vec2 p,float t,float px){
   for(int k=0;k<3;k++){                                      // three pictures on one frame, each opening as another fades
     float x=t/11.+float(k)/3.+h1(float(k)*3.)*.08,e=floor(x)*3.+float(k),f=x-floor(x),op=1.-pow(1.-clamp(f/.30,0.,1.),2.5),v=smoothstep(0.,.02,f)*smoothstep(1.,.55,f);if(v<=0.)continue;
     float tt=e*7.3+f*1.4,K=mix(.35,1.5,A);vec2 a=hand(0.,e,tt,B)*K;vec3 m=vec3(0);
+    vec2 at[4];vec3 dye[4];float wide[4];for(int j=0;j<4;j++){float jj=float(j);at[j]=(h22(vec2(e,jj*3.+1.))-.5)*vec2(2.7,1.5)*mix(.25,1.1,C)+vec2(.05*jj);wide[j]=.006+.012*h1(e+jj*5.);dye[j]=lampc(h1(e*1.7+jj*2.3));}
     for(int i=0;i<N;i++){
-      float s0=float(i)/float(N),s=float(i+1)/float(N);if(s0>op)break;vec2 b=hand(min(s,op),e,tt,B)*K;float sp=length(b-a)*float(N)/K;
-      for(int j=0;j<4;j++){float jj=float(j);vec2 l=(h22(vec2(e,jj*3.+1.))-.5)*vec2(2.7,1.5)*mix(.25,1.1,C)+vec2(.05*jj);
-        vec2 d=seg(p-l,a,b);float w=.006+.012*h1(e+jj*5.),I=(1.1+1.1*exp(-s*9.)+1.6*exp(-abs(op-s)*24.)*step(f,.32))*1.3/(.4+sp);vec3 u=lampc(h1(e*1.7+jj*2.3));
+      float s0=float(i)/float(N),s=float(i+1)/float(N);if(s0>op)break;vec2 b=hand(min(s,op),e,tt,B)*K;float sp=length(b-a)*float(N)/K,I=(1.1+1.1*exp(-s*9.)+1.6*exp(-abs(op-s)*24.)*step(f,.32))*1.3/(.4+sp);
+      for(int j=0;j<4;j++){
+        vec2 d=seg(p-at[j],a,b);float w=wide[j];vec3 u=dye[j];
         m=max(m,burn(u,smoothstep(w+px,w*.3,d.x)*I*(.75+.25*cos((float(i)+d.y)*6.283*2.))));c+=u*I*v*.0011/(d.x*d.x*9.+.03);}
       a=b;}
     c+=m*v;}
