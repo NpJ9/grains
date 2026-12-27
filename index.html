@@ -7,15 +7,20 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="splashing">
+<header id="top">
+  <button id="home" aria-label="Start screen" title="Start screen"></button>
+  <div id="work"><button id="doc" aria-haspopup="menu"><b></b><span></span><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button><button id="save-now">Save</button></div>
+  <div id="modes" role="group" aria-label="Where you are"><button id="t-live">Live</button><button id="timeline">Timeline</button></div>
+  <div id="tools"><button id="help">Learn</button><button id="music">Music</button><button id="full">Full screen</button><button id="t-export">Export</button></div>
+</header>
 <main id="stage">
   <canvas id="screen" aria-label="Moving picture"></canvas>
   <div id="bar">
     <div id="title"><h1 id="reelName">Grains</h1><p id="reelNote">Threading the projector</p></div>
     <nav aria-label="Playback">
       <button id="prev">Back</button><button id="next">Next</button>
-      <button id="play">Pause</button><button id="shuffle">Shuffle</button><button id="music">Music</button>
-      <button id="timeline">Timeline</button>      <button id="full">Full screen</button><button id="open" aria-expanded="false" aria-controls="panel">Controls</button>
+      <button id="play">Pause</button><button id="shuffle">Shuffle</button><button id="open" aria-expanded="false" aria-controls="panel">Controls</button>
     </nav>
   </div>
   <p id="say" role="status"></p>
@@ -30,6 +35,7 @@
 </aside>
 <section id="dock" aria-label="Timeline" hidden></section>
 <section id="chain" aria-label="Devices" hidden></section>
+<section id="splash" aria-label="Welcome to Grains" hidden><div id="splash-in"></div></section>
 <script src="js/scenes.js"></script>
 <script src="js/effects.js"></script>
 <script src="js/patch.js"></script>
@@ -55,7 +61,10 @@
 <script src="js/area.js"></script>
 <script src="js/timeline.js"></script>
 <script src="js/export.js"></script>
+<script src="js/logos.js"></script>
 <script src="js/desktop.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/files.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

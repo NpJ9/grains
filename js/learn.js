@@ -59,7 +59,7 @@ const Learn = (() => {
       ['Drop a song anywhere on the window. Grains finds its tempo and puts the first beat of a bar on a bar line.','#row-sound',null,()=>Cut.film.sound.clips.length>0],
       ['Click the song. The Beat device shows the tempo. If the bars feel twice too long or short, press Half or Double.','#row-sound',()=>{ const c=Cut.film.sound.clips[0]; if(!c) return UI.say('Drop a song first'); Timeline.choose('sound',c.id); },()=>Cut.cur().kind==='sound'],
       ['If the first beat is in the wrong place, press Beat later or Beat earlier until the loud first beats sit on the numbered lines.','#b-late'],
-      ['Under Add, drag a reel onto a track. It is eight bars long and snaps to the grid, so it changes with the music.','#tab-add',()=>{ Cut.select('track',Cut.film.tracks.at(-1).id); Cut.add({patch:CHAMBER_REELS[6]}); },()=>clips()>had],
+      ['Under Add, drag a preset onto a track. It is eight bars long and snaps to the grid, so it changes with the music.','#tab-add',()=>{ Cut.select('track',Cut.film.tracks.at(-1).id); Cut.add({patch:CHAMBER_REELS[6]}); },()=>clips()>had],
       ['Drag the end of a clip to a bar where the song changes, and start the next one there. Hold Alt to ignore the grid.','#tl']]},
   ];
 
@@ -89,7 +89,7 @@ const Learn = (() => {
       el('h2',{},'Shapes'),controls([['Sine','Smooth, back and forth. The safe choice.'],['Wander','Drifts at random without ever jumping. Best for long sessions.'],['Step','Jumps to a new place and waits there. Good on colour or facets.'],['Pulse','Hits, then fades. Set it to In tempo for a kick drum.'],['Ramp','Climbs, then starts again. Good on Turn, where the jump does not show.']]),
       el('h2',{},'Music'),controls([['Loudness','The whole sound. Good on exposure.'],['Bass','Kick and bass line. Good on size and glow.'],['Mids','Voices, guitars, pads. Good on bend and swirl.'],['Highs','Hats and air. Good on sparkle: grain, stars, dispersion.'],['Hits','Any sudden sound. Good on flashes and swooshes.']]),
       p('Small depths are stronger than you expect. If you can see the movement at once, halve it.')],
-    keys:()=>{ const live=[['Space','Pause'],['Left, right','Change reel'],['S','Shuffle'],['F','Full screen'],['C','Open or close controls'],['M','Music'],['T','Tap tempo'],['Ctrl Z','Undo']], cut=Timeline.KEYLIST(), dev=[['Drag up or down','Turn a dial. Shift for fine steps'],['Double-click','Reset a dial'],['A number key','Type a value'],['Arrows','Turn the chosen dial'],['Ctrl left, right','Move the chosen device'],['Delete','Remove the chosen device'],['Ctrl Alt L','Show or hide the devices']]; const list=l=>el('dl',{},l.flatMap(([a,b])=>[el('dt',{},a),el('dd',{},b)]));
+    keys:()=>{ const live=[['Space','Pause'],['Left, right','Change preset'],['Ctrl S','Save as your own preset'],['S','Shuffle'],['F','Full screen'],['C','Open or close controls'],['M','Music'],['T','Tap tempo'],['Ctrl Z','Undo']], cut=Timeline.KEYLIST(), dev=[['Drag up or down','Turn a dial. Shift for fine steps'],['Double-click','Reset a dial'],['A number key','Type a value'],['Arrows','Turn the chosen dial'],['Ctrl left, right','Move the chosen device'],['Delete','Remove the chosen device'],['Ctrl Alt L','Show or hide the devices']]; const list=l=>el('dl',{},l.flatMap(([a,b])=>[el('dt',{},a),el('dd',{},b)]));
       return [el('h2',{},'Devices'),list(dev),el('h2',{},'Live visuals'),list(live),el('h2',{},'Timeline'),list(cut)]; },
   };
   function effectPage(id){

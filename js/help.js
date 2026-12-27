@@ -148,7 +148,7 @@ depth:['Depth','How far the control is moved either way. To the left of the midd
 'flow.pictures':['Pictures','The picture starts here. Up to four are exposed over one another.'],
 'flow.effects':['Effects','The picture runs through these from left to right, so order matters. Drag a title bar to move one.'],
 'flow.movers':['Movers','These do not touch the picture. They move dials on the other devices.'],
-projector:['Projector','Settings for the whole show. They stay when you change reel.'],
+projector:['Projector','Settings for the whole show. They stay when you change preset.'],
 pace:['Pace','How fast everything runs. Turn it down for calm, up for energy.'],light:['Exposure','Makes the whole picture brighter or darker.'],age:['Age of film','Scales dust, scratches, grain, flicker and fading all together. 0 is a new print.'],move:['Movement','Scales every mover at once. 0 holds everything still.'],
 react:['Reaction','How strongly pictures and effects answer the music.'],smooth:['Smoothness','Low is quick and jumpy, high is slow and flowing.'],sens:['Sensitivity','Turn it up if quiet playing is not noticed.'],
 clip:['This clip','Its name, fades and speed. Pictures and effects to the right belong to this clip only.'],'clip.in':['Fade in','Beats taken to appear.'],'clip.out':['Fade out','Beats taken to disappear.'],'clip.pace':['Speed','How fast the clip runs. Its place on the timeline stays the same.'],

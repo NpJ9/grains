@@ -65,7 +65,7 @@ class Engine {
     patch.fx.forEach(add);
     return k;
   }
-  allKeys(){ return [...Object.keys(PASSES).map(k=>'p:'+k),...Object.keys(EFFECTS).map(k=>'f:'+k),...Object.keys(SCENES).map(k=>'s:'+k)]; }
+  allKeys(){ return [...Object.keys(PASSES).map(k=>'p:'+k),...Object.keys(EFFECTS).map(k=>'f:'+k),...Object.keys(SCENES).filter(k=>!SCENES[k].splash).map(k=>'s:'+k)]; }
   // ---- targets
   target(w,h,mips,bytes){
     const gl=this.gl, tex=gl.createTexture(); w=Math.max(1,w|0); h=Math.max(1,h|0);
@@ -82,7 +82,7 @@ class Engine {
   }
   rig(w,h){
     const t=(d=1,m)=>this.target(w/d,h/d,m);
-    return {w,h,a:t(),b:t(),layer:t(),mip:t(1,true),snap:t(),hist:{},h1:t(4),h2:t(4),h3:t(10),h4:t(10)};
+    return {w,h,a:t(),b:t(),layer:t(),hist:{},h1:t(4),h2:t(4),h3:t(10),h4:t(10)};      // mip, snap and dry are added the first time something needs them
   }
   freeRig(r){ if(!r) return; const gl=this.gl, kill=t=>{gl.deleteTexture(t.tex);gl.deleteFramebuffer(t.fbo);};
     Object.values(r).forEach(t=>t?.tex&&kill(t)); Object.values(r.hist).forEach(kill); }
@@ -143,7 +143,7 @@ class Engine {
         this.draw('p:blur',rig.h4,[rig.h3],{uP:[r*K*.6,0]}); this.draw('p:blur',rig.h3,[rig.h4],{uP:[0,r*K*.6]});
         this.draw('f:hal',alt,[cur,rig.h1,rig.h3],un); swap();
       } else if(E.mips){
-        this.draw('p:copy',rig.mip,[cur],{}); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,rig.mip.tex); gl.generateMipmap(gl.TEXTURE_2D);
+        this.draw('p:copy',rig.mip??=this.target(rig.w,rig.h,true),[cur],{}); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,rig.mip.tex); gl.generateMipmap(gl.TEXTURE_2D);
         this.draw('f:'+f.id,alt,[rig.mip],un); swap();
       } else if(E.history){
         const k=(env.hk||'')+f.id, h=rig.hist[k]||(rig.hist[k]=this.target(rig.w,rig.h)); this.used?.add(k);
@@ -155,7 +155,7 @@ class Engine {
   frame(patch,env,exposure,dissolve){
     if(!this.main||!this.ready('p:out')) return;
     this.last=this.render(patch,this.main,env);
-    this.draw('p:out',null,[this.last,this.main.snap],{uF:env.frame,uP:[exposure,dissolve]});
+    this.draw('p:out',null,[this.last,this.main.snap||this.last],{uF:env.frame,uP:[exposure,dissolve]});
   }
   // ---- the timeline: whole films
   begin(){                                  // two spare pictures for the film so far, two for a track
@@ -173,18 +173,38 @@ class Engine {
       for(const [k,v] of [['MIN_FILTER','LINEAR'],['MAG_FILTER','LINEAR'],['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE']]) gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl[v]); }
     gl.bindTexture(gl.TEXTURE_2D,slot.tex); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source); slot.w=w; slot.h=h;
   }
-  hold(){ if(this.main&&this.last&&this.ready('p:copy')){ this.draw('p:copy',this.main.snap,[this.last],{}); return true; } return false; }
+  hold(){ if(this.main&&this.last&&this.ready('p:copy')){ this.draw('p:copy',this.main.snap??=this.target(this.main.w,this.main.h),[this.last],{}); return true; } return false; }
   forget(){ if(!this.main) return; const gl=this.gl; Object.values(this.main.hist).forEach(t=>{ gl.bindFramebuffer(gl.FRAMEBUFFER,t.fbo); gl.clear(gl.COLOR_BUFFER_BIT); }); }
-  still(patch,env,w=240,h=135,warm=0){      // small picture of a patch, as a data URL; warm: moments to run first, for echoes
+  still(patch,env,w=240,h=135,warm=0,later){      // small picture of a patch, as a data URL; warm: moments to run first, for echoes; later: see fetch
     const gl=this.gl; if(!this.ready('p:out')) return '';
     if(!this.mini){ this.mini=this.rig(w*2,h*2); this.miniOut=this.target(w,h,false,true); }
     Object.values(this.mini.hist).forEach(t=>{ gl.bindFramebuffer(gl.FRAMEBUFFER,t.fbo); gl.clear(gl.COLOR_BUFFER_BIT); });
     for(let i=warm;i>0;i--) this.render(patch,this.mini,{...env,t:env.t-i*.3,phase:l=>env.phase(l)-i*.3});
     const r=this.render(patch,this.mini,env); this.draw('p:out',this.miniOut,[r,r],{uF:1,uP:[1.1,0]});
-    const px=new Uint8ClampedArray(w*h*4), c=document.createElement('canvas'); gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);
-    c.width=w; c.height=h; const x=c.getContext('2d'), im=x.createImageData(w,h);
+    const px=new Uint8ClampedArray(w*h*4); if(later) return this.fetch(px,w,h); gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px); return this.print(px,w,h);
+  }
+  fetch(px,w,h){                            // the same, without stopping to wait for the graphics card: ready() says when, url() gives the picture
+    const gl=this.gl, b=gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER,b); gl.bufferData(gl.PIXEL_PACK_BUFFER,px.length,gl.STREAM_READ); gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null);
+    const f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0); gl.flush();
+    return {ready:()=>gl.isContextLost()||gl.getSyncParameter(f,gl.SYNC_STATUS)===gl.SIGNALED,url:()=>{ if(gl.isContextLost()) return ''; gl.bindBuffer(gl.PIXEL_PACK_BUFFER,b); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER,0,px); gl.bindBuffer(gl.PIXEL_PACK_BUFFER,null); gl.deleteBuffer(b); gl.deleteSync(f); return this.print(px,w,h); }};
+  }
+  print(px,w,h){
+    const c=document.createElement('canvas'); c.width=w; c.height=h; const x=c.getContext('2d',{willReadFrequently:true}), im=x.createImageData(w,h);      // kept off the graphics card, which would make reading it back ten times slower
     for(let y=0;y<h;y++) im.data.set(px.subarray((h-1-y)*w*4,(h-y)*w*4),y*w*4);
     for(let i=3;i<im.data.length;i+=4) im.data[i]=255;
     x.putImageData(im,0,0); return c.toDataURL('image/jpeg',.82);
+  }
+}
+
+// How large a picture this computer can keep up with, as a share of full size. It gives way when frames come late, and tries
+// again later. If trying was a mistake it waits twice as long before the next time.
+class Detail {
+  constructor(){ this.scale=1; this.wait=15000; this.tried=-1e9; this.fresh(); }
+  fresh(){ this.n=0; this.avg=0; this.since=performance.now(); }
+  late(gap,aim){                            // gap: ms since the last frame, aim: ms there should be. True if the size should change
+    const now=performance.now(); if(gap>500) return this.fresh(),false; this.avg=this.n++?this.avg+(gap-this.avg)*.06:aim; if(this.n<70) return false;
+    if(this.avg>aim*1.4&&this.scale>.42){ if(now-this.tried<20000) this.wait=Math.min(this.wait*2,600000); this.scale*=.82; this.fresh(); return true; }
+    if(this.avg<aim*1.12&&this.scale<1&&now-this.since>this.wait){ this.scale=Math.min(1,this.scale/.82); this.tried=now; this.fresh(); return true; }
+    return false;
   }
 }

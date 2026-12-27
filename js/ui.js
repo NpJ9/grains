@@ -9,7 +9,7 @@ const UI = (() => {
   const svg = (w,d) => { const s=document.createElementNS('http://www.w3.org/2000/svg','svg'); s.setAttribute('viewBox',`0 0 ${w} 16`); s.setAttribute('width',w); s.setAttribute('height',16); s.setAttribute('aria-hidden','true');
     const p=document.createElementNS('http://www.w3.org/2000/svg','path'); p.setAttribute('d',d); p.setAttribute('fill','none'); p.setAttribute('stroke','currentColor'); p.setAttribute('stroke-width','1.6'); s.append(p); return s; };
 
-  const TABS=[['reels','Reels'],['add','Add'],['music','Music'],['learn','Learn']];
+  const TABS=[['reels','Presets'],['add','Add'],['music','Music'],['learn','Learn']];
   const CUT_TABS=[['add','Add'],['film','Film'],['learn','Learn']];
   const cx=()=>Cut.on?Cut.ctx():{patch:App.patch,src:App.src,env:App.env,phase:i=>App.phases[i]};
   let tabs=TABS, liveTab='reels', cutTab='add';
@@ -48,7 +48,7 @@ const UI = (() => {
   // A small menu at the pointer. items: [words, what to do, greyed out?, its key]
   let shut=null;
   function menu(x,y,items){
-    shut?.(); const back=document.activeElement, m=el('div',{class:'menu',role:'menu'},items.map(([t,go,off,key])=>el('button',{role:'menuitem',disabled:!!off,onclick:()=>{ shut(); go(); }},el('span',{},t),key?el('kbd',{},key):null)));
+    shut?.(); const back=document.activeElement, m=el('div',{class:'menu',role:'menu'},items.map(it=>{ if(!it) return el('hr'); const [t,go,off,key]=it; return el('button',{role:'menuitem',disabled:!!off,onclick:()=>{ shut(); go(); }},el('span',{},t),key?el('kbd',{},key):null); }));
     const away=e=>{ if(!m.contains(e.target)) shut(); }, keys=e=>{ const b=[...m.querySelectorAll('button:enabled')], i=b.indexOf(document.activeElement); e.stopPropagation(); if(e.key==='Escape'||e.key==='Tab'){ e.preventDefault(); shut(); back?.focus?.({preventScroll:true}); } else if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); b[(i+(e.key==='ArrowDown'?1:-1)+b.length)%b.length]?.focus(); } };
     shut=()=>{ m.remove(); removeEventListener('pointerdown',away,true); removeEventListener('blur',shut); shut=null; };
     document.body.append(m); m.style.left=Math.max(4,Math.min(x,innerWidth-m.offsetWidth-6))+'px'; m.style.top=Math.max(4,Math.min(y,innerHeight-m.offsetHeight-6))+'px';
@@ -63,6 +63,17 @@ const UI = (() => {
     m.addEventListener('keydown',e=>{ e.stopPropagation(); if(e.key==='Escape'||e.key==='Tab'){ e.preventDefault(); shut(); } });
     document.body.append(m); m.style.left=Math.max(4,Math.min(x,innerWidth-m.offsetWidth-6))+'px'; m.style.top=Math.max(4,Math.min(y,innerHeight-m.offsetHeight-6))+'px'; addEventListener('pointerdown',away,true); inp.focus(); inp.select();
   }
+  // A question in the middle of the window. choices: [answer, words]; the first is the usual one, Escape gives the last.
+  const confirm=(title,note,choices)=>new Promise(y=>{ const back=document.activeElement, d=el('dialog',{class:'ask-box','aria-label':title},el('h2',{},title),el('p',{},note),el('div',{class:'acts'},choices.map(([v,t],i)=>el('button',{class:'btn'+(i?'':' main'),id:'answer-'+v,onclick:()=>end(v)},t)))), end=v=>{ d.close(); d.remove(); back?.focus?.({preventScroll:true}); y(v); };
+    d.addEventListener('cancel',e=>{ e.preventDefault(); end(choices.at(-1)[0]); }); d.addEventListener('keydown',e=>e.stopPropagation()); document.body.append(d); d.showModal(); });
+  // The bar along the top: what is open, whether it is saved, and which half of the app this is.
+  let topWas=''; function top(){
+    const cut=Cut.on, own=App.current?.startsWith?.('mine:'), name=cut?Files.called():App.patch?.name||'Grains', note=cut?Files.status():own?'Your preset':'Preset', due=cut&&/^(Not|Changes)/.test(note), key=[cut,name,note,Cut.busy].join('|'); if(key===topWas) return; topWas=key;
+    const d=$('doc'); d.querySelector('b').textContent=name; d.querySelector('span').textContent=note; d.classList.toggle('due',due); d.setAttribute('aria-label',`${name}. ${note}. Open the menu`);
+    $('save-now').disabled=cut&&(note==='Saved'||note==='New film'||Cut.busy); $('save-now').title=cut?'Save the film (Ctrl S)':'Keep this look as a preset of your own (Ctrl S)'; $('t-live').setAttribute('aria-pressed',!cut); $('timeline').setAttribute('aria-pressed',cut); $('music').hidden=cut; $('t-export').hidden=!cut; $('t-live').disabled=$('doc').disabled=$('home').disabled=Cut.busy; }
+  const savePreset=()=>{ const r=$('save-now').getBoundingClientRect(); ask(r.left,r.bottom+4,'Name your preset',App.patch.name,v=>App.save(v.trim())); };
+  function docMenu(){ const r=$('doc').getBoundingClientRect(); if(Cut.on) return Files.menu(r.left,r.bottom+4);
+    menu(r.left,r.bottom+4,[['Save as your own preset',savePreset,false,'Ctrl S'],['Your presets',()=>{ group='mine'; if($('panel').hidden) toggle(true); go('reels'); }],'',['Copy settings as text',()=>App.copy()],['Undo',()=>App.undo(),!App.canUndo(),'Ctrl Z']]); }
   let group='all'; const GROUPS=[['all','All'],['lab','Experiments'],['chamber','Bubble chamber'],['trail','Light trails'],['light','Lights'],['space','Space'],['film','Film-makers'],['mine','Yours']];
   const reelPics=ok=>REELS.map((r,i)=>ok(r)?pic('reel-'+i,r.name,stills['reel:'+i],App.current==='reel:'+i,()=>App.load('reel:'+i)):null).filter(Boolean);
   // ---- tabs
@@ -70,26 +81,26 @@ const UI = (() => {
     reels(){
       const mine=App.mine.map((r,i)=>el('div',{class:'mine'},pic('mine-'+i,r.name,stills['mine:'+r.key],App.current==='mine:'+r.key,()=>App.load('mine:'+r.key)),
         el('button',{class:'btn',id:'del-'+i,style:'min-height:44px;margin-top:4px','aria-label':'Delete '+r.name,onclick:()=>App.forget(r.key)},'Delete')));
-      const name=el('input',{class:'field',id:'save-name',type:'text',maxlength:60,placeholder:'Name this reel','aria-label':'Name this reel'});
+      const name=el('input',{class:'field',id:'save-name',type:'text',maxlength:60,placeholder:'Name this preset','aria-label':'Name this preset'});
       const code=el('input',{class:'field',id:'load-code',type:'text',placeholder:'Paste settings here','aria-label':'Paste settings here',autocomplete:'off'});
       return [
-        chips('Which reels',GROUPS,group,v=>{ group=v; draw(); },'reels'),
+        chips('Which presets',GROUPS,group,v=>{ group=v; draw(); },'reels'),
         group==='mine'?null:el('div',{class:'pics',style:'margin-top:8px'},reelPics(r=>group==='all'||(r.group||'space')===group)),
-        el('h2',{},'Your reels'),
-        mine.length?el('div',{class:'pics',style:'margin-bottom:12px'},mine):el('p',{class:'hint'},'Change anything, then save it here. '+(Desktop?'Saved reels stay in the app.':'Saved reels stay in this browser.')),
+        el('h2',{},'Your presets'),
+        mine.length?el('div',{class:'pics',style:'margin-bottom:12px'},mine):el('p',{class:'hint'},'Change anything, then save it here. '+(Desktop?'Saved presets stay in the app.':'Saved presets stay in this browser.')),
         el('form',{class:'acts',onsubmit:e=>{ e.preventDefault(); App.save(name.value.trim()); }},name,el('button',{class:'btn',id:'save'},'Save')),
         el('form',{class:'acts',onsubmit:e=>{ e.preventDefault(); App.paste(code.value); }},code,el('button',{class:'btn',id:'paste'},'Load')),
         el('div',{class:'acts'},el('button',{class:'btn',id:'copy',onclick:()=>App.copy()},'Copy settings'),el('button',{class:'btn',id:'undo',disabled:!App.canUndo(),onclick:()=>App.undo()},'Undo')),
         el('details',{},el('summary',{},'Picture settings'),
         choice('Frames a second','fps',[[12,'12'],[18,'18'],[24,'24'],[30,'30'],[60,'60']]),
         choice('Detail','detail',[[0,'Auto'],[540,'Low'],[810,'Medium'],[1080,'High'],[1440,'Very high']]),
-        choice('Change reel by itself','cycle',[[0,'Never'],[1,'1 min'],[3,'3 min'],[10,'10 min']])),
+        choice('Change preset by itself','cycle',[[0,'Never'],[1,'1 min'],[3,'3 min'],[10,'10 min']])),
       ];
     },
     // Everything that can be put on the picture or the timeline. One press marks it, a double-click or Enter adds it, and all of it can be dragged.
     add(){
       const live=!Cut.on, f=Cut.film, r=live?null:Cut.cur(), P=cx().patch, name=live?'the picture':r.kind==='clip'?r.clip.name:r.kind==='track'?r.track.name:'the whole film';
-      const shelves=[...(live?[]:[['reels','Reels']]),['pictures','Pictures'],['effects','Effects'],['racks','Racks'],...(live?[]:[['own','Your files']])]; if(!shelves.some(q=>q[0]===shelf)) shelf=shelves[0][0];
+      const shelves=[...(live?[]:[['reels','Presets']]),['pictures','Pictures'],['effects','Effects'],['racks','Racks'],...(live?[]:[['own','Your files']])]; if(!shelves.some(q=>q[0]===shelf)) shelf=shelves[0][0];
       if(aim&&(aim.replace?!P.layers.includes(aim.replace):!P.layers.length)) aim=null;
       const use=it=>{ if(aim&&(it.scene||it.file)){ if(aim.replace){ Devices.setPicture(aim.replace,it.scene||'own',it.file); App.commit(); return draw(); } return Devices.addPicture(it.scene||'own',it.file); }
         if(it.rack) live?Devices.addRack(P.fx,it.rack):Cut.addRack(it.rack); else if(it.fx) live?Devices.addFx(P.fx,it.fx):Cut.addFx(it.fx); else if(live) Devices.addPicture(it.scene); else Cut.add(it); };
@@ -146,27 +157,29 @@ const UI = (() => {
   }
   function toggle(on=$('panel').hidden){
     $('panel').hidden=!on; document.body.classList.toggle('panelled',on);
-    $('open').setAttribute('aria-expanded',on); $('open').hidden=on;
+    $('open').setAttribute('aria-expanded',on); $('open').hidden=on; $('help').setAttribute('aria-pressed',on&&tab==='learn');
     draw(); if(!on) $('open').focus({preventScroll:true});
     App.resize();
   }
   function music(){ if($('panel').hidden){ tab='music'; toggle(true); } else go('music'); }
   let sayT; const say=t=>{ const s=$('say'); s.textContent=t; s.classList.add('on'); clearTimeout(sayT); sayT=setTimeout(()=>s.classList.remove('on'),3200); };
-  function go(t){ if(!views[t]) return; if(t!=='add') aim=null; tab=t; document.body.classList.remove('devs'); $('body').scrollTop=0; draw(); $('body').scrollTop=0; }
+  function go(t){ if(!views[t]) return; $('help').setAttribute('aria-pressed',t==='learn'); if(t!=='add') aim=null; tab=t; document.body.classList.remove('devs'); $('body').scrollTop=0; draw(); $('body').scrollTop=0; }
   const drawTabs=()=>$('tabs').replaceChildren(...tabs.map(([k,n])=>el('button',{role:'tab',id:'tab-'+k,'aria-controls':'body',onclick:()=>go(k)},n)));
   function mode(cut){                       // between the live controls and the timeline's
     if(cut){ liveTab=tab; mode.open=!$('panel').hidden; tabs=CUT_TABS; tab=cutTab; } else { cutTab=tab==='export'?'film':tab; tabs=TABS; tab=liveTab; }
     aim=null; find=''; if(tab==='learn'&&cut) tab='add'; $('close').hidden=cut; drawTabs(); $('panel').hidden=false; toggle(cut||mode.open);
   }
   // Something else was chosen on the timeline: show its controls, unless the open tab suits it already.
-  const scope=()=>{ aim=null; draw(); };
+  // The shelves of presets, pictures and files are the same whatever is chosen, so they are left alone.
+  const scope=()=>{ const same=Cut.on&&!aim&&(tab==='add'&&/^(reels|pictures|own)$/.test(shelf)||tab==='learn'&&Learn.page!=='lesson'&&!/^(fx|scene)\./.test(Learn.page)); aim=null; if(same){ Devices.draw(); top(); } else draw(); };
   function init(){
     drawTabs(); Devices.init(); document.addEventListener('dragend',()=>{ carry=null; });
     $('tabs').addEventListener('keydown',e=>{ const d={ArrowLeft:-1,ArrowRight:1}[e.key]; if(!d) return; e.preventDefault(); e.stopPropagation();
       const i=tabs.findIndex(t=>t[0]===tab); go(tabs[(i+d+tabs.length)%tabs.length][0]); $('tab-'+tab).focus(); });
+    $('doc').onclick=docMenu; $('save-now').onclick=()=>Cut.on?Files.save():savePreset(); $('help').onclick=()=>tab==='learn'&&!$('panel').hidden?Cut.on?go('add'):toggle(false):Learn.open('start'); $('t-live').onclick=()=>Cut.close(); $('timeline').onclick=()=>Cut.open(); $('t-export').onclick=()=>go('export');
     $('close').onclick=()=>toggle(false); $('devs').onclick=()=>Devices.swap(true); $('open').onclick=()=>{ toggle(true); $('tab-'+tab).focus({preventScroll:true}); };
   }
-  function title(p){ $('reelName').textContent=p.name; $('reelNote').textContent=p.note; }
-  return {init,draw,mode,go,scope,cx,views,choice,menu,ask,browse,groupOf,addRack:(F,r)=>Devices.addRack(F,r),fxStills,rackStills,showFx:id=>Devices.showFx(id),get carry(){return carry;},set carry(v){carry=v;},kit:{el,svg,slider,chips,pic,frac,unfrac,show},music,tickNow,toggle,say,title,stills,sceneStills,fresh(){ aim=null; },
+  function title(p){ $('reelName').textContent=p.name; $('reelNote').textContent=p.note; top(); }
+  return {init,draw,top,confirm,savePreset,mode,go,scope,cx,views,choice,menu,ask,browse,groupOf,addRack:(F,r)=>Devices.addRack(F,r),fxStills,rackStills,showFx:id=>Devices.showFx(id),get carry(){return carry;},set carry(v){carry=v;},kit:{el,svg,slider,chips,pic,frac,unfrac,show},music,tickNow,toggle,say,title,stills,sceneStills,fresh(){ aim=null; },
     get state(){ return Cut.on?{tab:liveTab,open:mode.open}:{tab,open:!$('panel').hidden}; }, set state(s){ if(TABS.some(t=>t[0]===s?.tab)) tab=s.tab; if(s?.open) toggle(true); }};
 })();

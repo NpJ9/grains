@@ -19,9 +19,9 @@ const Export = (() => {
     const a=el('a',{href:URL.createObjectURL(blob),download:name}); document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   }
   async function keep(){                     // the film itself, with its files inside
-    if(Desktop) return Desktop.save(); const blob=Cut.bundle();
+    const blob=Cut.bundle();
     try{ if(!outside){ await hand(fileName('.json'),new Blob([JSON.stringify(Cut.film)])); return UI.say('Saved the film. Your own files are not inside it, so keep those too.'); }
-      const h=await place(fileName('.grains'),'Grains film','application/octet-stream','.grains'); if(h){ const w=await h.createWritable(); await blob.stream().pipeTo(w); } else await hand(fileName('.grains'),blob); UI.say(`Saved ${Cut.film.name}, ${mb(blob.size)}`);
+      const h=await place(fileName('.grains'),'Grains film','application/octet-stream','.grains'); if(h){ const w=await h.createWritable(); await blob.stream().pipeTo(w); } else await hand(fileName('.grains'),blob); UI.say(`Saved a copy of ${Cut.film.name}, ${mb(blob.size)}. Look in your downloads.`);
     }catch(e){ if(e.name!=='AbortError'&&e.code!=='declined') UI.say('The film could not be saved there'); }
   }
 

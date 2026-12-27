@@ -102,7 +102,7 @@ const Lanes = (() => {
     return out;
   }
   const more=t=>el('div',{class:'rowt more'},Timeline.head(false,el('button',{class:'tname',id:'au-more-'+idOf(t),onclick:()=>{ const free=parts(t).flatMap(g=>g[1]).flatMap(q=>controls(q[0]).filter(s=>s.k!=='on').map(s=>({...q[0],k:s.k}))).find(k=>!drawn(t).some(d=>same(d,k))); chosen.set(idOf(t),free); refresh(); }},'Automate more')),el('div',{class:'lane'}));
-  function refresh(){ if(!Cut.on) return; document.body.classList.toggle('drawing',open.size>0); const f=document.activeElement?.id, dock=$('dock'), box=Timeline.box, x=box.scrollLeft, y=box.scrollTop; dock.querySelectorAll('.auto,.more').forEach(e=>e.remove()); for(const t of [...Cut.film.tracks,null]) $('row-'+idOf(t))?.after(...rows(t)); box.scrollLeft=x; box.scrollTop=y; if(f&&$(f)&&document.activeElement?.id!==f&&dock.contains($(f))) $(f).focus({preventScroll:true}); Area.paint(); }
+  function refresh(drawing){ if(!Cut.on) return; document.body.classList.toggle('drawing',open.size>0); const f=document.activeElement?.id, dock=$('dock'), box=Timeline.box, still=drawing===true, x=still?0:box.scrollLeft, y=still?0:box.scrollTop; dock.querySelectorAll('.auto,.more').forEach(e=>e.remove()); for(const t of [...Cut.film.tracks,null]) $('row-'+idOf(t))?.after(...rows(t)); if(!still){ box.scrollLeft=x; box.scrollTop=y; } if(f&&$(f)&&document.activeElement?.id!==f&&dock.contains($(f))) $(f).focus({preventScroll:true}); Area.paint(); }
 
   // ---- hands
   function say(e,text){ if(!tip){ tip=el('div',{id:'tip'}); document.body.append(tip); } tip.hidden=!text; if(!text) return; tip.textContent=text; tip.style.left=clamp(e.clientX+14,4,innerWidth-190)+'px'; tip.style.top=e.clientY-34+'px'; }

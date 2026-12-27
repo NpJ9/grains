@@ -171,15 +171,15 @@ const Devices = (() => {
     return out;
   }
   const near=new Map(), look=new IntersectionObserver(l=>{ for(const e of l) if(e.isIntersecting&&made.has(e.target.key)){ near.set(e.target,e.target.key); made.get(e.target.key).ticks.forEach(([,f])=>f()); } else near.delete(e.target); });      // the modules in view: only these are kept moving
-  let drawnFor='';
+  let drawnFor='', slid=0;             // slid: how far along the strip is, known without asking the page to measure itself
   function draw(){
     if(!strip) return; const on=!$('panel').hidden&&!!App.patch; $('chain').hidden=!on; if(!on){ closePop(); return; }
     $('chain').classList.toggle('shut',shut); $('strip-fold').setAttribute('aria-expanded',String(!shut)); heading(); if(shut){ strip.replaceChildren(); made.clear(); near.clear(); look.disconnect(); closePop(); return; }
-    const who=Cut.on?JSON.stringify([Cut.cur().kind,Cut.cur().clip?.id||Cut.cur().track?.id]):'live:'+App.current, f=document.activeElement?.id, x=who===drawnFor?strip.scrollLeft:0; if(who!==drawnFor) popped=null; drawnFor=who;
+    const who=Cut.on?JSON.stringify([Cut.cur().kind,Cut.cur().clip?.id||Cut.cur().track?.id]):'live:'+App.current, f=document.activeElement?.id, x=who===drawnFor&&slid?strip.scrollLeft:0; if(who!==drawnFor) popped=null; drawnFor=who;
     const was=made, all=build(), now=new Set(all.map(q=>q.node)), hadFocus=strip.contains(document.activeElement)||pop?.contains(document.activeElement); made=new Map(all.map(q=>[q.key,q]));
     for(const q of was.values()) if(!now.has(q.node)){ look.unobserve(q.node); near.delete(q.node); q.node.remove(); }
     all.forEach((q,i)=>{ if(strip.children[i]!==q.node) strip.insertBefore(q.node,strip.children[i]||null); if(q.ticks.length&&q.node.key!==q.key){ q.node.key=q.key; look.observe(q.node); } });
-    if(strip.scrollLeft!==x) strip.scrollLeft=x;
+    if((slid||x)&&strip.scrollLeft!==x) strip.scrollLeft=x;
     placePop(); if(hadFocus&&f&&$(f)&&$(f)!==document.activeElement) $(f).focus({preventScroll:true});
     if(flash){ const d=$('D-'+flash); flash=''; if(d){ const over=d.offsetWidth>strip.clientWidth-20; strip.scrollLeft+=d.getBoundingClientRect().left-strip.getBoundingClientRect().left-(over?8:(strip.clientWidth-d.offsetWidth)/2); d.classList.remove('new'); requestAnimationFrame(()=>d.classList.add('new')); } }
   }
@@ -218,7 +218,7 @@ const Devices = (() => {
     side=el('div',{class:'heads'}); info=el('div',{id:'info'}); strip=el('div',{id:'strip',role:'group','aria-label':'Devices'});
     $('chain').append(el('div',{class:'side'},side,el('button',{class:'tool',id:'strip-fold','aria-label':'Show or hide the devices',title:'Show or hide the devices (Ctrl Alt L)',onclick:()=>toggle()},svg(16,'M3 6l5 5 5-5')),el('button',{id:'undevs',onclick:()=>swap(false)},'Controls'),info),strip); tell(null); told=null; tell('');
     document.addEventListener('pointerover',about,{passive:true}); document.addEventListener('focusin',about);
-    strip.addEventListener('wheel',e=>{ if(e.ctrlKey||e.deltaX||!e.deltaY) return; e.preventDefault(); strip.scrollLeft+=e.deltaY; },{passive:false}); strip.addEventListener('scroll',()=>closePop(),{passive:true});
+    strip.addEventListener('wheel',e=>{ if(e.ctrlKey||e.deltaX||!e.deltaY) return; e.preventDefault(); strip.scrollLeft+=e.deltaY; },{passive:false}); strip.addEventListener('scroll',()=>{ slid=strip.scrollLeft; closePop(); },{passive:true});
     strip.addEventListener('dragover',e=>{ if(!accepts(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect=moving?'move':'copy'; drop(e); }); strip.addEventListener('dragleave',e=>{ if(!strip.contains(e.relatedTarget)) drop(null); });
     strip.addEventListener('drop',e=>{ if(!accepts(e)) return; e.preventDefault(); e.stopPropagation(); land(); drop(null); moving=null; UI.carry=null; });
     addEventListener('pointerdown',e=>{ if(pop&&!pop.contains(e.target)&&!e.target.closest('.link,.menu')) closePop(); },true); addEventListener('resize',()=>closePop()); addEventListener('keydown',e=>{ if(e.key==='Escape'&&pop){ e.preventDefault(); e.stopImmediatePropagation(); closePop(true); } },true);

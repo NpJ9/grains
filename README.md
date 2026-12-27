@@ -15,7 +15,15 @@ Slow vintage film visuals for the browser that can follow live music, with a tim
 - `js/engine.js` WebGL2 rendering, `js/ui.js` the panel on the right, `js/app.js` clock, saving and keys
 - `js/devices.js` the strip of modules along the bottom: every picture, effect, rack and mover with its dials, and the info box
 - `js/faces.js` the small drawing on each effect, `js/stills.js` the small pictures, kept between visits
+- `js/splash.js` the start screen and its 6 openings, `js/logos.js` the 10 logos
+- `js/files.js` Save, Open, New, recent films and earlier versions, the same code for the browser and the app
 - `js/help.js` every explanation in the app: the info box and the Learn tab both read it. `js/learn.js` the Learn tab and its lessons
+
+**The start screen:** Continue, Make a music video, Play live or Open a film. Click the logo at the top left to come back to it. Change the logo and opening flicks through all of them: left and right for the logo, up and down for the opening.
+An opening is an ordinary picture (`SPLASHES` in `splash.js`) drawn by the same engine and effects as the film, with the logo as its file. It is compiled only when it is chosen. The choice is kept in `localStorage` as `grains.look`.
+
+**Speed:** the picture lowers its detail when the computer cannot keep up and raises it again afterwards (`Detail` in `engine.js`). Clips on the timeline are kept from one drawing to the next (`made` in `timeline.js`), and choosing one moves only the highlight (`mark`).
+Avoid reading sizes or scroll positions right after changing the page; it makes the browser lay everything out again.
 
 **Add a picture or effect:** add one entry to `SCENES` or `EFFECTS`. The strip and the panel build themselves from those lists.
 Then explain it in `help.js` (`HELP_FX` or `HELP_SCENE`), and give an effect its small drawing in `faces.js`.
@@ -65,25 +73,27 @@ Automation on a clip moves with the clip; on a track or the whole film it stays 
 Group into a rack turns the single effects in use into one. Everything in a rack can be automated. In the data a rack sits in `fx` among the single effects and has its own `fx`; use `flatFx`, `fxParams` and `fxName` rather than assuming `EFFECTS[f.id]`.
 To add a built-in one, add an entry to `RACKS` in `racks.js`.
 
-**Films:** Save a copy writes one `.grains` file with your videos and songs inside. Exporting needs Chrome or Edge.
+**Films:** the name at the top says whether the film is saved. Click it for New, Open, recent films, Save as, Rename and earlier versions. Ctrl S saves, Ctrl O opens. One `.grains` file holds everything, with your videos and songs inside.
+Work in progress is also kept by itself, saved or not. A version is put aside every ten minutes of changes and whenever another film takes its place; the last six are under Go back to.
+Chrome and Edge save over the same file. Other browsers download a copy each time. Exporting needs Chrome or Edge.
 
 ## The desktop app
 
 The same page in its own window (Electron), for Windows. It works offline and adds:
 
 - Drop songs, videos and photos anywhere on the window (in the browser too). Over the live visuals this opens the timeline.
-- Films as real files: Ctrl S, Ctrl Shift S, Ctrl O, Ctrl N, double-click a `.grains` file, or drop one on the window. The title says when there are unsaved changes.
+- Double-click a `.grains` file to open it. Ctrl N starts a new film.
 - Music, This computer: one press, no sharing window.
 - Exports carry on while the window is minimised, and replace an older video only once finished. Ctrl Shift R opens Export, F11 fills the screen.
-- It uses the faster graphics card, keeps the screen awake while the film plays, and comes back where you left it.
+- It uses the faster graphics card, keeps the screen awake while the film plays, and, with the start screen switched off, comes back where you left it.
 
 **Make the installer:** `node desktop/build.mjs` (Node 22 or later). It prints where the installer is. Everything bulky goes in `%LOCALAPPDATA%\Grains-build`, outside the project. Raise `version` in `desktop/package.json` first; installing over the old one keeps your films and reels.
 **Try a change without building:** after one build, run `%LOCALAPPDATA%\Grains-build\app\node_modules\electron\dist\electron.exe desktop`. F12 opens the developer tools.
 
 - `desktop/main.js` the window, files, and what the page is allowed to do. The page never gets a file path, only a token for a file you chose
 - `desktop/preload.js` the full list of what the page can ask for
-- `js/desktop.js` the page's side: Save, Open and their keys. `Desktop` is null in a browser, which is how shared code tells the two apart
+- `js/desktop.js` the page's side: the disk that `files.js` saves to, and the window. `Desktop` is null in a browser, which is how shared code tells the two apart
 - `desktop/icon.html` draws `icon.ico`
 
-The installer is not signed, so Windows may warn anyone who downloads it. The app keeps its own reels, racks and current film, separate from any browser: move a film with Save a copy, then Open.
+The installer is not signed, so Windows may warn anyone who downloads it. The app keeps its own reels, racks and current film, separate from any browser: move a film by saving it in one and opening it in the other.
 The font is Jost (SIL Open Font License, `css/fonts/OFL.txt`), kept here so nothing is fetched.

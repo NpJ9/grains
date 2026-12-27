@@ -57,7 +57,8 @@ function main() {
 
   // ---- the film that is open
   on('start', () => { const p = waiting; waiting = null; const last = isFilm(state.film) ? grant(state.film) : null; return { open:p ? grant(p) : null, last }; });
-  on('film', token => { const p = token && tokens.get(token); state.film = p || null; keep(); if (p) app.addRecentDocument(p); });
+  on('film', token => { const p = token && tokens.get(token); state.film = p || null; if (p) { state.lately = [p, ...(state.lately || []).filter(q => q !== p)].slice(0, 12); app.addRecentDocument(p); } keep(); });
+  on('recent', async () => (await Promise.all([...new Set([state.film, ...(state.lately || [])])].filter(p => typeof p === 'string').map(p => fsp.stat(p).then(s => ({ ...grant(p), when:s.mtimeMs }), () => null)))).filter(Boolean).slice(0, 8));
   on('title', (name, dirty) => win.setTitle(name ? `${String(name).slice(0, 120)}${dirty ? ' (not saved)' : ''} - Grains` : 'Grains'));
   on('ask-save', async name => { const r = await dialog.showMessageBox(win, { type:'question', title:'Grains', message:`Save the changes to ${String(name).slice(0, 80)}?`, detail:'If you do not save, the changes since the last save are lost.', buttons:['Save', 'Do not save', 'Cancel'], defaultId:0, cancelId:2, noLink:true }); return ['save', 'no', 'cancel'][r.response]; });
   on('busy', v => { busy = !!v; win.webContents.setBackgroundThrottling(!busy); });          // an export carries on while the window is hidden
