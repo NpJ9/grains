@@ -186,7 +186,7 @@ const Cut = (() => {
   function add(item,where={}){               // item: {patch} or {scene} or {file}; where: {track,start}, or nothing for the playhead
     const info=item.file&&film.files.find(f=>f.id===item.file), dropped=where.start!==undefined;
     if(info&&(info.kind==='sound'||where.sound)){ const an=Sound.get(info.id); if(!an) return null;
-      const c={id:uid(),file:info.id,name:info.name.replace(/\.[^.]+$/,'').slice(0,60),start:0,len:an.buf.duration/bs(),lead:0,gain:1,in:0,out:0}; c.start=dropped?where.start:free(film.sound.clips,film.sound.clips.length?mark:0,c.len); film.sound.clips.push(c); select('sound',c.id); commit(); UI.draw(); return c; }
+      const c={id:uid(),file:info.id,name:info.name.replace(/\.[^.]+$/,'').slice(0,60),start:0,len:an.buf.duration/bs(),lead:0,gain:1,in:0,out:0}; const first=!film.sound.clips.length; c.start=dropped?where.start:free(film.sound.clips,first?0:mark,c.len); if(info.beat?.ok){ if(first) film.bpm=nearest(info.beat.bpm); lay(c,dropped); } film.sound.clips.push(c); select('sound',c.id); commit(); UI.draw(); return c; }
     const r=cur(), track=where.track||r.track||film.tracks.at(-1);
     const patch=cleanPatch(info?{name:info.name.replace(/\.[^.]+$/,''),layers:[{scene:'own',file:info.id}]}:item.scene?plain(item.scene):item.patch);
     const len=info?.kind==='video'&&info.dur?info.dur/bs():film.bar*(info?4:8);
@@ -205,6 +205,25 @@ const Cut = (() => {
   function halve(c,x,list,sound){ const at=x-c.start, d=copyOf(c); d.start=x; d.len=c.len-at; d.in=0; d.out=Math.min(c.out,d.len); d.lead=c.lead+(sound?at*bs():at); c.len=at; c.out=0; c.in=Math.min(c.in,at); list?.push(d); return d; }
   function copyTrack(){ const t=cur().track; if(!t) return; if(film.tracks.length>=16) return UI.say('Sixteen tracks is the limit'); const d=structuredClone(t); d.id=uid(); delete d.solo; d.name=(t.name+' copy').slice(0,60); d.clips.forEach(c=>c.id=uid()); film.tracks.splice(film.tracks.indexOf(t)+1,0,d); select('track',d.id); commit(); UI.draw(); }
   function tempo(v){ v=clamp(v,30,300); if(!isFinite(v)||v===film.bpm) return; const k=v/film.bpm; film.sound.clips.forEach(c=>{ c.len*=k; c.in*=k; c.out*=k; }); film.bpm=v; T*=k; mark*=k; commit(); if(playing) sound(); }
+
+  // ---- a song and the grid. Its first beat goes on a bar line, and the first song on the timeline sets the tempo.
+  const songOf=c=>film.files.find(f=>f.id===c.file)?.beat;
+  const nearest=v=>[v,v*2,v/2].find(x=>Math.abs(x/film.bpm-1)<.01)||clamp(v,30,300);      // a tempo already set to twice or half as much is meant
+  async function gauge(info){ if(info.beat) return info.beat; const r=await Tempo.find(Sound.get(info.id).buf,film.bar), t=v=>+v.toFixed(4); return info.beat={bpm:t(r.bpm)||120,first:t(r.first),open:t(r.open||0),ok:r.sure<Tempo.ENOUGH?0:r.same<Tempo.STEADY?1:2}; }
+  function lay(c,near){                      // a new song: any silence before the first beat is trimmed off, but never a note
+    const t=songOf(c), B=film.bar, b=bs(), one=t.first; let bar=(near?Math.round(c.start/B):Math.ceil(c.start/B-1e-6))*B; c.len=Sound.get(c.file).buf.duration/b; c.lead=0;
+    if(one<.06||t.open>one-.06){ c.lead=Math.max(0,one-.004); c.len-=c.lead/b; } const lag=(one-c.lead)/b; while(bar-lag<-.02) bar+=B; c.start=Math.max(0,bar-lag); }
+  function align(c){                         // moves a song, and other pieces of it, as little as it takes for its bars to meet the grid
+    const t=songOf(c); if(!t) return; const B=film.bar; let d=-(((c.start+(t.first-c.lead)/bs())%B+B)%B); if(d<-B/2) d+=B; const all=film.sound.clips.filter(q=>q.file===c.file); if(all.some(q=>q.start+d<-.02)) d+=B; all.forEach(q=>q.start=Math.max(0,q.start+d)); }
+  async function follow(c){                  // give the film the tempo of this song
+    const info=film.files.find(f=>f.id===c.file); if(!info||!Sound.has(info.id)) return; if(!info.beat) UI.say('Finding the beat'); const t=await gauge(info); if(!film.sound.clips.includes(c)) return;
+    if(!t.ok){ commit(); UI.draw(); return UI.say('No clear beat in this one. Type the tempo by hand, click the first beat of a bar and press Bar starts at marker.'); } tempo(clamp(t.bpm,30,300)); align(c); commit(); UI.draw(); UI.say(`The film is at ${bpmText(t.bpm)} beats a minute`); }
+  function octave(c,k){ const t=songOf(c), v=film.bpm*k; if(!t||v<30||v>300) return; const mine=Math.abs(t.bpm/film.bpm-1)<.01; tempo(v); if(mine) t.bpm=v; align(c); commit(); UI.draw(); }     // count it twice as fast, or half
+  function shiftBar(c,k){ const t=songOf(c); if(!t) return; const bar=film.bar*60/t.bpm; t.first=+((t.first+k*60/t.bpm+bar)%bar).toFixed(4); align(c); commit(); UI.draw(); }                          // the bar starts a beat later or earlier
+  async function barHere(c){                 // the marker is on the first beat of a bar
+    const info=film.files.find(f=>f.id===c.file), x=mark; if(x<c.start-1e-6||x>c.start+c.len) return UI.say('Click the first beat of a bar in the song first. Hold Alt to place the marker exactly.'); const at=c.lead+(x-c.start)*bs(); const t=await gauge(info), was=c.start;
+    if(!t.ok) Object.assign(t,{bpm:film.bpm,ok:1}); const bar=film.bar*60/t.bpm; t.first=+(at%bar).toFixed(4); align(c); commit(); place(Math.max(0,x+c.start-was)); UI.draw(); UI.say('That is now the start of a bar'); }
+  const bpmText=v=>String(+v.toFixed(2));
 
   // ---- files
   const kindOf=f=>/^video\//.test(f.type)||/\.(mp4|m4v|mov|webm|mkv)$/i.test(f.name)?'video':/^audio\//.test(f.type)||/\.(wav|mp3|m4a|aac|flac|ogg|opus|aiff?)$/i.test(f.name)?'sound':/^image\//.test(f.type)?'image':null;
@@ -228,13 +247,13 @@ const Cut = (() => {
     for(const file of list){ const kind=kindOf(file); if(!kind){ UI.say(`${file.name} is not a film, picture or sound Grains can open`); continue; }
       UI.say(`Opening ${file.name}`);
       const old=film.files.find(f=>f.name===file.name&&f.kind===kind&&(f.gone||files.get(f.id)?.blob.size===file.size)), info=old||{id:uid(),name:file.name.slice(0,120),kind,dur:0,w:0,h:0};
-      if(kind==='sound'||where?.sound){ if(!Sound.has(info.id)&&!await hear(info,file)){ UI.say(`The sound in ${file.name} could not be opened`); continue; } if(kind==='sound') files.set(info.id,{blob:file,poster:Timeline.wavePic(info.id)}); }
+      if(kind==='sound'||where?.sound){ if(!Sound.has(info.id)&&!await hear(info,file)){ UI.say(`The sound in ${file.name} could not be opened`); continue; } if(kind==='sound') files.set(info.id,{blob:file,poster:Timeline.wavePic(info.id)}); if(!info.beat){ UI.say(`Finding the beat in ${file.name}`); await gauge(info); } }
       if(kind!=='sound'&&!files.has(info.id)&&!await look(info.id,info,file)){ UI.say(`${file.name} could not be opened. Try an MP4 made with H.264.`); continue; }
       const back_=info.gone; delete info.gone; if(!old) film.files.push(info);
       const kept=await Vault.put('files',info.id,file);
       if(back_){ [...slots.keys()].forEach(freeSlot); pics.clear(); commit(); UI.draw(); UI.say(`Found ${file.name} again`); continue; }
       const c=add({file:info.id},where?{...where,start}:{}); if(c&&start!==undefined) start=c.start+c.len;
-      UI.say(kept?`Added ${file.name}`:`Added ${file.name}, but only until you close this page. There is no room to keep a copy.`); }
+      const t=(kind==='sound'||where?.sound)&&info.beat, tell=!t?'':!t.ok?'. It has no clear beat, so the tempo is as it was.':Math.abs(nearest(t.bpm)/film.bpm-1)>.001?`. It runs at ${bpmText(t.bpm)} beats a minute, the film at ${bpmText(film.bpm)}.`:` at ${bpmText(film.bpm)} beats a minute${t.ok<2?', though its tempo moves about':''}`; UI.say(kept?`Added ${file.name}${tell}`:`Added ${file.name}, but only until you close this page. There is no room to keep a copy.`); }
     UI.draw();
   });
   const fetchFiles=load(async()=>{           // after opening a film: bring its files back
@@ -276,7 +295,7 @@ const Cut = (() => {
 
   const forget=()=>{ past.length=ahead.length=0; Timeline.draw(); };      // no undoing back into the film that was open before
 
-  return {open,close,away,forget,tick,resize,play,seek,select,cur,byId,trackOf,ctx,target,commit,touch,undo,redo,dropCurve,point,addFx,addRack,add,addFiles,remove,halve,copyTrack,place,tempo,newTrack,bundle,unbundle,
+  return {open,close,away,forget,tick,resize,play,seek,select,cur,byId,trackOf,ctx,target,commit,touch,undo,redo,dropCurve,point,addFx,addRack,add,addFiles,remove,halve,copyTrack,place,tempo,follow,octave,shiftBar,barHere,songOf,bpmText,newTrack,bundle,unbundle,
     clear:()=>swap(blank()),pics,files,paint,exactMedia,keysOf,beatOf,frameOf,echoing,resetSlots:()=>[...slots.keys()].forEach(freeSlot),
     get stamp(){return last;},get loading(){return loading>0;},get on(){return on;},get film(){return film;},get T(){return T;},get mark(){return mark;},get playing(){return playing;},get busy(){return busy;},set busy(v){ busy=v; if(!v){ resize(); dirty=true; engine.forget(); } },
     get canUndo(){return past.length>0;},get canRedo(){return ahead.length>0;},lost(){ slots.forEach(s=>s.tex=null); [...slots.keys()].forEach(freeSlot); }};

@@ -144,7 +144,7 @@ const Timeline = (() => {
     else if(inLane&&row&&Area.covers(row.id.slice(4),beatAt(e))) items=[...Area.menu(),...Area.timeMenu(),['Zoom to this',Area.zoom,false,'Z']];
     else if(box){ const r=Cut.byId(box.dataset.id), c=r.clip, bar=F().bar, sound=r.kind==='sound'; choose(r.kind,c.id); Area.at(sound?'sound':r.track.id); const b=toEdges(beatAt(e),null,e); if(!t.closest('.clip>span')) Cut.place(b);
       items=[['Split here',Area.split,Cut.mark<=c.start||Cut.mark>=c.start+c.len,'Ctrl E'],...Area.menu(),[c.in||c.out?'Remove the fades':'Fade in and out',()=>Area.fades(c.in||c.out?0:bar),false,c.in||c.out?'Ctrl Alt Backspace':'Ctrl Alt F'],[c.off?'Turn back on':'Turn off',Area.mute,false,'0'],
-        ...(sound?[]:[['Automate this track',()=>Lanes.toggle(r.track,true),false,'U']])]; }
+        ...(sound?[['Bar starts at marker',()=>Cut.barHere(c)],['Give the film its tempo',()=>Cut.follow(c)]]:[['Automate this track',()=>Lanes.toggle(r.track,true),false,'U']])]; }
     else if(row){ const id=row.id.slice(4), tr=F().tracks.find(q=>q.id===id); if(tr){ choose('track',id); if(inLane){ Area.at(id); Cut.place(toEdges(beatAt(e),null,e)); } const i=F().tracks.indexOf(tr), mv=d=>()=>{ F().tracks.splice(i+d,0,F().tracks.splice(i,1)[0]); Cut.commit(); UI.draw(); };
         items=[...(inLane?[['Paste',Area.paste,!Area.full,'Ctrl V'],['Add empty time here',Area.addTime,false,'Ctrl I']]:[]),[Lanes.isOpen(tr)?'Hide automation':'Show automation',()=>Lanes.toggle(tr),false,'U'],[tr.solo?'Solo off':'Solo',Area.solo,false,'S'],['Duplicate track',Cut.copyTrack,F().tracks.length>=16],['Add a track',()=>$('add-track').click(),F().tracks.length>=16],['Move up',mv(-1),!i],['Move down',mv(1),i===F().tracks.length-1],['Remove track',Cut.remove,F().tracks.length<2]]; }
       else if(id==='film') items=[[Lanes.isOpen(null)?'Hide automation':'Show automation',()=>Lanes.toggle(null)]]; }
@@ -173,7 +173,7 @@ const Timeline = (() => {
   async function bring(list){                // songs and videos live on the timeline, so from the live visuals it opens first
     if(!list.length) return; if(Cut.busy) return UI.say('Wait for the export to finish'); if(list.length===1&&/\.grains$/i.test(list[0].name)) return openFilm(list[0]);
     const live=!Cut.on; if(live){ await Cut.open(); if(!Cut.on) return; while(Cut.loading) await new Promise(r=>setTimeout(r,50)); }
-    const had=Cut.film.sound.clips.length; await Cut.addFiles(list); if(live&&Cut.film.sound.clips.length>had) UI.say('Your sound is on the timeline. Press Space to play it.');
+    const had=Cut.film.sound.clips.length; await Cut.addFiles(list); if(live&&Cut.film.sound.clips.length>had) { const c=Cut.film.sound.clips.at(-1), t=Cut.songOf(c); UI.say(`${c.name} is on the timeline${t?.ok?` at ${Cut.bpmText(Cut.film.bpm)} beats a minute`:''}. Press Space to play it.`); };
   }
   let byHand=false;                         // after a mouse click, Space still means play
   addEventListener('pointerdown',()=>{ byHand=true; },true);
@@ -209,7 +209,7 @@ const Timeline = (() => {
   function who(){                            // which part of the film the panel is changing
     const r=Cut.cur(), opts=[]; if(r.kind==='clip') opts.push(['clip',r.clip.name]); if(r.track) opts.push(['track',r.track.name]); opts.push(['film','Whole film']);
     const home=r.kind==='clip'?r.clip.id:who.clip; if(r.kind==='clip') who.clip=r.clip.id; else if(r.kind==='track'&&home&&r.track.clips.some(c=>c.id===home)) opts.unshift(['clip',Cut.byId(home).clip.name]);
-    return el('div',{class:'who'},chips('Change',opts,r.kind==='sound'?'film':r.kind,v=>{ choose(v,v==='clip'?home:r.track?.id); },'who'));
+    return el('div',{class:'who'},chips('Change',r.kind==='sound'?[['sound',r.clip.name],...opts]:opts,r.kind,v=>{ if(v!=='sound') choose(v,v==='clip'?home:r.track?.id); },'who'));
   }
   const KEYLIST=()=>[...Desktop?[['Ctrl S','Save, with Shift to save as'],['Ctrl O, N','Open, or start a new film'],['Ctrl Shift R','Export a video'],['Ctrl T','Add a track'],['F11','Whole screen']]:[],['Space','Play from the marker, or stop'],['Shift Space','Carry on from where it stopped'],['Ctrl X, C, V','Cut, copy, paste'],['Ctrl D','Duplicate'],['Delete','Delete what is highlighted'],['Ctrl E','Split'],['Ctrl A','Highlight everything'],['Ctrl L','Loop what is highlighted'],['Ctrl R','Rename'],['Left, right','Nudge, with Shift to highlight more'],['Ctrl drag','Copy a clip'],
         ['Ctrl Shift D','Duplicate time on every track'],['Ctrl Shift Delete','Delete time on every track'],['Ctrl I','Add empty time'],['A','Show automation'],['U','Automation for one track'],['B','Draw mode, or hold it for a moment'],['Alt drag a line','Bend it. Alt double-click straightens it'],['Alt while dragging','Ignore the grid'],['Shift while dragging','One direction only, and finer'],['Ctrl Delete','Clear a lane'],

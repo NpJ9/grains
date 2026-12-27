@@ -10,6 +10,7 @@ Slow vintage film visuals for the browser that can follow live music, with a tim
 - `js/racks.js` racks: 20 ready-made chains of effects
 - `js/patch.js` the reel format, movers, `SOURCES` (things that can move a control) and the default music reactions
 - `js/reels.js` built-in reels
+- `js/mixes.js` 20 reels that mix the Bubble chamber with other pictures, with movers in tempo
 - `js/ear.js` live listening: loudness, bass, mids, highs, hits, plus the waveform and spectrum the pictures can draw
 - `js/engine.js` WebGL2 rendering, `js/ui.js` the panel on the right, `js/app.js` clock, saving and keys
 - `js/devices.js` the strip of modules along the bottom: every picture, effect, rack and mover with its dials, and the info box
@@ -36,6 +37,7 @@ Press Timeline. Reels, single pictures, and your own videos, photos and songs go
 - `js/film.js` the film as plain data, and `Vault`, which keeps it and its files in this browser (IndexedDB)
 - `js/cut.js` works out any frame of the film, playback, your own videos, undo, opening and saving
 - `js/sound.js` measures songs ahead of time, plays them, mixes them for export
+- `js/tempo.js` finds a song's tempo and where its bars begin. `lay` and `align` in `cut.js` then put the song on the grid
 - `js/timeline.js` tracks, clips, toolbar and the panel's timeline views
 - `js/lanes.js` automation: lanes under a track where any control is drawn over time
 - `js/area.js` highlighted time, the marker, copy and paste, and the commands behind the keys
@@ -51,6 +53,9 @@ Times are in beats, except how far into a sound file a clip starts, which is in 
 - Ctrl X, C, V, D, E, L and Delete work on what is highlighted, or on the chosen clip. Pasting and duplicating replace what was there. Dragging a clip over another still dissolves between them.
 - Space plays from the blue marker, Shift Space carries on from where it stopped.
 - Ctrl T adds a track in the desktop app. A browser keeps it for its own tabs, so use Add a track there.
+
+**Songs and the grid:** the first song dropped in sets the tempo of the film, and its first beat goes on a bar line, so clips that snap to the grid land on the beat. Silence before the first beat is trimmed.
+Click the song for the Beat device: Half, Double, Beat earlier, Beat later, and Bar starts at marker (Live's Set 1.1.1 Here). Later songs keep the film's tempo unless you press Use its tempo.
 
 **Automation:** press A, or U for one track. Click the line to add a point, or double-click anywhere. Click a point to delete it. Drag just beside the line to move a stretch, Alt-drag to bend it,
 Alt double-click to straighten it. Drag the background to highlight, then copy, paste or duplicate it, also onto a different control. The small squares round a highlight stretch, squash and tilt it. Right-click for shapes and exact values.

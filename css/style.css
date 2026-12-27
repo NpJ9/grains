@@ -260,3 +260,5 @@ dl.learn{display:block}dl.learn dt{margin-top:10px}dl.learn dd{line-height:1.38}
   #devs,#undevs{display:block;color:var(--rose);font-size:15px;padding:0 8px;min-height:44px}#undevs{padding:0 12px}
 }
 @media(prefers-reduced-motion:reduce){.dev.new{animation:none}.point{animation:none;box-shadow:0 0 0 3px var(--rose)}}
+
+.beat{width:232px;display:flex;flex-direction:column;gap:5px}.beat output{font-size:13px;line-height:1.25;min-height:36px;color:var(--dim)}.beat output strong{font-size:22px;font-weight:500;margin-right:6px;color:var(--ink);font-variant-numeric:tabular-nums}.beat output small{display:block;font-size:12px}.beat .pair{display:flex;gap:5px}.beat .btn{flex:1;min-height:30px;padding:0 8px;font-size:14px;white-space:nowrap}

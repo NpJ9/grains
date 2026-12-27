@@ -9,6 +9,7 @@ const Learn = (() => {
   const only=(layers,on={})=>({name:'Lesson',note:'Change anything, nothing here is precious',layers,fx:Object.keys(EFFECTS).map(id=>({id,on:!!on[id],p:on[id]||{}}))});
   const begin=patch=>Cut.on?Promise.resolve(Cut.add({patch})):App.show(patch);
 
+  let had=0; const clips=()=>Cut.film.tracks.reduce((n,t)=>n+t.clips.length,0);
   // Each step: what to do, what to point at, how to do it for them, how to tell that it is done.
   const LESSONS=[
     {name:'Find your way round',what:'Switch a device off and on, turn a dial, put it back.',start:()=>only([{scene:'neon',seed:4}],{hal:{glow:1,rad:.6},grain:{amt:.4}}),steps:[
@@ -54,6 +55,12 @@ const Learn = (() => {
       ['Now drag Echo by its title bar to the left of Mirror. You can also use its menu.','#F-echo-open',()=>{ const F=P().fx, e=fx('echo'), m=fx('mirror'); F.splice(F.indexOf(e),1); F.splice(F.indexOf(m),0,e); touch(); },()=>P().fx.indexOf(fx('echo'))<P().fx.indexOf(fx('mirror'))],
       ['The echoes are folded too, so everything stays perfectly symmetrical. Neither is right; the order is part of the sound, as with pedals.','#F-mirror-open'],
       ['A good rule: shape first, then light, then colour, then film. Grain and Film gate go last.','#flow-effects']]},
+    {name:'Cut pictures to a song',what:'The grid follows the song, so clips land on the beat.',cut:true,start:()=>{ had=clips()+1; return only([{scene:'tracks',seed:22}],{hal:{glow:1},grain:{amt:.45}}); },steps:[
+      ['Drop a song anywhere on the window. Grains finds its tempo and puts the first beat of a bar on a bar line.','#row-sound',null,()=>Cut.film.sound.clips.length>0],
+      ['Click the song. The Beat device shows the tempo. If the bars feel twice too long or short, press Half or Double.','#row-sound',()=>{ const c=Cut.film.sound.clips[0]; if(!c) return UI.say('Drop a song first'); Timeline.choose('sound',c.id); },()=>Cut.cur().kind==='sound'],
+      ['If the first beat is in the wrong place, press Beat later or Beat earlier until the loud first beats sit on the numbered lines.','#b-late'],
+      ['Under Add, drag a reel onto a track. It is eight bars long and snaps to the grid, so it changes with the music.','#tab-add',()=>{ Cut.select('track',Cut.film.tracks.at(-1).id); Cut.add({patch:CHAMBER_REELS[6]}); },()=>clips()>had],
+      ['Drag the end of a clip to a bar where the song changes, and start the next one there. Hold Alt to ignore the grid.','#tl']]},
   ];
 
   // ---- pointing at something on the screen
@@ -75,7 +82,7 @@ const Learn = (() => {
       el('h2',{},'Five things worth knowing'),
       controls([['Point at anything','The box at the bottom left says what it is for.'],['Drag a dial up or down','Shift for fine steps, double-click to reset, or click the number and type.'],['The round switch','Turns a device off for a moment. Use it often: it is how you learn what each one does.'],['The wave by a dial','Lets a mover or the music turn it.'],['The title bar','Drag it to change the order. Double-click to fold it away.']]),
       el('div',{class:'acts'},el('button',{class:'btn main',id:'learn-go',onclick:()=>openLesson(0)},'Start the first lesson'))],
-    lessons:()=>[hint('Short lessons done on the real picture. A lesson starts with a new picture, so save yours first if you want to keep it.'),...LESSONS.map((l,i)=>el('button',{class:'lesson',id:'lesson-'+i,disabled:l.live&&Cut.on,onclick:()=>openLesson(i)},el('b',{},l.name),el('span',{},l.live&&Cut.on?'For live visuals. Go back to Live first.':l.what)))],
+    lessons:()=>[hint('Short lessons done on the real picture. A lesson starts with a new picture, so save yours first if you want to keep it.'),...LESSONS.map((l,i)=>el('button',{class:'lesson',id:'lesson-'+i,disabled:l.live&&Cut.on,onclick:()=>openLesson(i)},el('b',{},l.name),el('span',{},l.live&&Cut.on?'For live visuals. Go back to Live first.':l.cut&&!Cut.on?l.what+' Opens the timeline.':l.what)))],
     effects:()=>[hint('Press an effect to see what it does and how to use it.'),...Object.entries(FX_KINDS).flatMap(([k,[n,c]])=>[el('h2',{style:`color:${c}`},n),el('div',{class:'pics small'},Object.keys(EFFECTS).filter(id=>HELP_FX[id].kind===k).map(id=>tile('learn-fx-'+id,EFFECTS[id].name,UI.fxStills[id],()=>open('fx.'+id),c)))])],
     pictures:()=>[hint('Press a picture to read about its three own controls.'),...[['trail','Light trails and flares'],['light','Lights and grain'],['space','Space and laboratory'],['film','After the film-makers']].flatMap(([g,n])=>[el('h2',{},n),el('div',{class:'pics small'},PICTURES().filter(k=>UI.groupOf(k)===g).map(k=>tile('learn-pic-'+k,SCENES[k].name,UI.sceneStills[k],()=>open('scene.'+k))))])],
     movers:()=>[el('h2',{},'Movement'),p('A mover is a hand that keeps turning a dial for you. There are four, at the right-hand end of the strip.'),
@@ -97,7 +104,7 @@ const Learn = (() => {
       el('div',{class:'acts'},el('button',{class:'btn main',id:'learn-see',onclick:()=>begin(only([{scene:k,seed:40}],{hal:{glow:.7},grain:{amt:.35}}))},Cut.on?'Add it as a clip':'Show it on its own'),P().layers.length&&P().layers.length<4?el('button',{class:'btn',id:'learn-over',onclick:()=>Devices.addPicture(k)},'Expose it over this'):null)];
   }
   let lesson=null;
-  async function openLesson(i){ const l=LESSONS[i]; lesson=i; got=new Set(); await begin(l.start()); if(Devices.shut) Devices.toggle(false); open('lesson'); }
+  async function openLesson(i){ const l=LESSONS[i]; if(l.cut&&!Cut.on){ await Cut.open(); if(!Cut.on) return; } lesson=i; got=new Set(); await begin(l.start()); if(Devices.shut) Devices.toggle(false); open('lesson'); }
   function lessonPage(){
     const l=LESSONS[lesson]; if(!l) return PAGES.lessons(); const last=lesson===LESSONS.length-1;
     return [backTo('lessons','All lessons'),el('h2',{class:'title'},l.name),el('ol',{class:'steps'},l.steps.map(([t,at,go,ok],n)=>{ const li=el('li',{class:got.has(n)?'got':''},el('p',{},t),el('div',{class:'tries'},at?el('button',{class:'btn quiet',id:'show-'+n,onclick:()=>{ if(!ok) mark(n); point(at); }},'Show me'):null,go?el('button',{class:'btn quiet',id:'do-'+n,onclick:()=>{ go(); mark(n); }},'Do it for me'):null)); if(ok) watch.push([n,ok]); return li; })),

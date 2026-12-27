@@ -3,7 +3,9 @@
 const Desktop = (() => {
   const D=window.grainsDesktop; if(!D) return null;
   const KEY='grains.desk', get=()=>{ try{ return JSON.parse(localStorage.getItem(KEY))||{}; }catch{ return {}; } }, put=o=>localStorage.setItem(KEY,JSON.stringify({...get(),...o}));
-  const hash=s=>{ let a=0xdeadbeef, b=0x41c6ce57; for(let i=0;i<s.length;i++){ const c=s.charCodeAt(i); a=Math.imul(a^c,2654435761); b=Math.imul(b^c,1597334677); } return (a>>>0).toString(36)+(b>>>0).toString(36)+s.length; };
+  // Only what the film holds counts as a change. Layers are numbered afresh each time, and fields may come in another order.
+  const gist=s=>{ try{ return JSON.stringify(cleanFilm(JSON.parse(s)),(k,v)=>k==='layers'?v.map(({id,...l})=>l):typeof v==='number'?Math.round(v*1e5)/1e5:v); }catch{ return s; } };
+  const hash=q=>{ const s=gist(q); let a=0xdeadbeef, b=0x41c6ce57; for(let i=0;i<s.length;i++){ const c=s.charCodeAt(i); a=Math.imul(a^c,2654435761); b=Math.imul(b^c,1597334677); } return (a>>>0).toString(36)+(b>>>0).toString(36)+s.length; };
   let file=null, saved='', seen=null, sig='', working=false;       // file: {token,name} of the film on disk; saved: what the film was when last written
   const now=()=>{ const s=Cut.stamp; if(s!==seen){ seen=s; sig=hash(s); } return sig; }, dirty=()=>!!Cut.film&&now()!==saved&&(!!file||filmEnd(Cut.film)>0);
   const settle=(f,s)=>{ file=f; saved=s; put({saved:s,file:!!f}); D.film(f?.token||null); title(); if(Cut.on) UI.draw(); };
