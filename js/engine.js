@@ -61,7 +61,7 @@ class Engine {
   keysFor(patch){
     const k=['p:blend','p:copy','p:out'];
     patch.layers.forEach(l=>l.on&&k.push('s:'+l.scene));
-    const add=f=>{ if(!f.on) return; if(f.fx){ k.push('p:mix'); f.fx.forEach(add); return; } k.push('f:'+f.id); if(f.id==='hal') k.push('p:bright','p:blur'); };
+    const add=f=>{ if(!f.on) return; if(!f.fx&&(f.p?.mix<1||f.m?.mix||f.a?.mix)) k.push('p:mix'); if(f.fx){ k.push('p:mix'); f.fx.forEach(add); return; } k.push('f:'+f.id); if(f.id==='hal') k.push('p:bright','p:blur'); };
     patch.fx.forEach(add);
     return k;
   }
@@ -82,7 +82,7 @@ class Engine {
   }
   rig(w,h){
     const t=(d=1,m)=>this.target(w/d,h/d,m);
-    return {w,h,a:t(),b:t(),layer:t(),hist:{},h1:t(4),h2:t(4),h3:t(10),h4:t(10)};      // mip, snap and dry are added the first time something needs them
+    return {w,h,a:t(),b:t(),layer:t(),hist:{},h1:t(4),h2:t(4),h3:t(10),h4:t(10)};      // mip, snap, dry and wet are added the first time something needs them
   }
   freeRig(r){ if(!r) return; const gl=this.gl, kill=t=>{gl.deleteTexture(t.tex);gl.deleteFramebuffer(t.fbo);};
     Object.values(r).forEach(t=>t?.tex&&kill(t)); Object.values(r.hist).forEach(kill); }
@@ -113,7 +113,7 @@ class Engine {
     gl.bindFramebuffer(gl.FRAMEBUFFER,cur.fbo); gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
     if(!this.ready('p:blend')||!this.ready('p:copy')) return cur;
     for(const l of patch.layers){
-      if(!l.on||!this.ready('s:'+l.scene)) continue;
+      if(!running(l,env)||!this.ready('s:'+l.scene)) continue;
       const own=SCENES[l.scene].own?env.media?.(l):null; if(SCENES[l.scene].own&&!own) continue;
       const v={}; for(const s of layerSpecs(l)) v[s.k]=live(l,s,env.src,env);
       this.draw('s:'+l.scene,rig.layer,[,,,this.ear,own],{uMA:own?own.w/own.h:1,uT:env.phase(l),uK:K,A:v.a,B:v.b,C:v.c,uMir:[v.mir,v.seg,v.mang,v.moff],uXf:[v.x,v.y,v.size,v.turn],uCol:[v.level,v.hue,v.sat],...(v.pal===undefined?{}:{uPal:PALETTES[v.pal].flat})});
@@ -125,30 +125,32 @@ class Engine {
     const gl=this.gl, K=rig.h/810; let alt=cur===rig.a?rig.b:rig.a;
     const swap=()=>{ cur=alt; alt=cur===rig.a?rig.b:rig.a; };
     for(const f of fx){
+      if(!running(f,env)){ const h=EFFECTS[f.id]?.history&&!this.used&&rig.hist[(env.hk||'')+f.id]; if(h&&!h.clean){ this.wipe(h); h.clean=true; } continue; }      // an echo that was off starts afresh
       if(f.fx){                              // a rack: its own chain, then mixed with what came in
-        if(!running(f,env)) continue; const amt=live(f,RACK_PARAMS[0],env.src,env); if(amt<.002) continue;
+        const amt=live(f,RACK_PARAMS[0],env.src,env); if(amt<.002) continue;
         const part=amt<.998&&this.ready('p:mix')&&this.ready('p:copy'); if(part) this.draw('p:copy',rig.dry??=this.target(rig.w,rig.h),[cur],{});
         cur=this.chain(f.fx,cur,rig,{...env,hk:(env.hk||'')+f.id+':'}); alt=cur===rig.a?rig.b:rig.a;
         if(part){ this.draw('p:mix',alt,[rig.dry,cur],{uP:[0,amt]}); swap(); } continue;
       }
-      if(!running(f,env)||!this.ready('f:'+f.id)) continue;
-      const E=EFFECTS[f.id], un={uT:env.clock?.(f)??env.t,uF:env.frame,uK:K,uP:E.params.map(s=>live(f,s,env.src,env))}, pi=E.params.findIndex(s=>s.k==='pal'); if(pi>=0) un.uPal=PALETTES[un.uP[pi]].flat;
+      if(!this.ready('f:'+f.id)||f.id==='hal'&&(!this.ready('p:bright')||!this.ready('p:blur'))) continue;
+      const E=EFFECTS[f.id], wet=f.p.mix===undefined?1:live(f,MIX,env.src,env), part=wet<.998&&this.ready('p:mix'); if(wet<.002&&!E.history) continue;
+      const to=part?rig.wet??=this.target(rig.w,rig.h):alt, un={uT:env.clock?.(f)??env.t,uF:env.frame,uK:K,uP:E.params.map(s=>live(f,s,env.src,env))}, pi=E.params.findIndex(s=>s.k==='pal'); if(pi>=0) un.uPal=PALETTES[un.uP[pi]].flat;
       if(f.id==='hal'){
-        if(!this.ready('p:bright')||!this.ready('p:blur')) continue;
         const r=.55+un.uP[1]*2.2, asp=1;
         this.draw('p:bright',rig.h1,[cur],{uP:[un.uP[3]]});
         this.draw('p:blur',rig.h2,[rig.h1],{uP:[r*asp*K*1.1,0]}); this.draw('p:blur',rig.h1,[rig.h2],{uP:[0,r*K*1.1]});
         this.draw('p:copy',rig.h3,[rig.h1],{});
         this.draw('p:blur',rig.h4,[rig.h3],{uP:[r*K*1.25,0]}); this.draw('p:blur',rig.h3,[rig.h4],{uP:[0,r*K*1.25]});
         this.draw('p:blur',rig.h4,[rig.h3],{uP:[r*K*.6,0]}); this.draw('p:blur',rig.h3,[rig.h4],{uP:[0,r*K*.6]});
-        this.draw('f:hal',alt,[cur,rig.h1,rig.h3],un); swap();
+        this.draw('f:hal',to,[cur,rig.h1,rig.h3],un);
       } else if(E.mips){
         this.draw('p:copy',rig.mip??=this.target(rig.w,rig.h,true),[cur],{}); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,rig.mip.tex); gl.generateMipmap(gl.TEXTURE_2D);
-        this.draw('f:'+f.id,alt,[rig.mip],un); swap();
+        this.draw('f:'+f.id,to,[rig.mip],un);
       } else if(E.history){
         const k=(env.hk||'')+f.id, h=rig.hist[k]||(rig.hist[k]=this.target(rig.w,rig.h)); this.used?.add(k);
-        this.draw('f:'+f.id,alt,[cur,h],un); this.draw('p:copy',h,[alt],{}); swap();
-      } else { this.draw('f:'+f.id,alt,[cur],un); swap(); }
+        h.clean=false; this.draw('f:'+f.id,to,[cur,h],un); this.draw('p:copy',h,[to],{});
+      } else this.draw('f:'+f.id,to,[cur],un);
+      if(part) this.draw('p:mix',alt,[cur,to],{uP:[0,wet]}); swap();
     }
     return cur;
   }

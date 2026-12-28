@@ -1,5 +1,5 @@
 // The patch: everything that describes a reel, as plain data.
-//   { name, note, layers:[{id,scene,on,blend,p,m}], fx:[{id,on,p,m}], movers:[{shape,sync,secs,beats}] }
+//   { name, note, layers:[{id,scene,on,blend,p,m}], fx:[{id,on,p,m}], movers:[{shape,sync,secs,beats,...}] }   (movers.js)
 // p holds control values, m holds movement links: m.size = {s:'m1', d:.4} moves size by source m1.
 // On the timeline there may also be a: curves drawn over time, a.size = [[beat,value,bend],...]. bend (-1..1, or left out) shapes the line that leaves the point.
 // A rack is several effects that travel as one, and sits in fx among the single effects: {id:'r...',name,on,p:{amt},m,fx:[effects]}.
@@ -13,8 +13,8 @@ const MIRROR_PARAMS = [S('mir','Mirror',0,8,0,{opts:MIRRORS}),S('seg','Facets',2
 const sceneParams = id => [...ABC.map((k,i)=>S(k,SCENES[id].abc[i],0,1,SCENES[id].def[i])),...(SCENES[id].pal===undefined?[]:[palSpec(SCENES[id].pal)])];   // some pictures take a palette
 const layerSpecs = l => [...sceneParams(l.scene),...LAYER_PARAMS,...MIRROR_PARAMS];
 
-const SHAPES = ['Sine','Wander','Step','Pulse','Ramp'];
-const BEATS = [[1,'1 beat'],[2,'2 beats'],[4,'1 bar'],[8,'2 bars'],[16,'4 bars'],[32,'8 bars'],[64,'16 bars'],[128,'32 bars']];
+const SHAPES = ['Sine','Wander','Step','Pulse','Ramp','Drawn'];
+const BEATS = [[.25,'1/4 beat'],[1/3,'1/3 beat'],[.5,'1/2 beat'],[2/3,'2/3 beat'],[.75,'3/4 beat'],[1,'1 beat'],[1.5,'1 1/2 beats'],[2,'2 beats'],[3,'3 beats'],[4,'1 bar'],[8,'2 bars'],[16,'4 bars'],[32,'8 bars'],[64,'16 bars'],[128,'32 bars']];
 const MOVERS = [{shape:0,sync:0,secs:47,beats:32},{shape:1,sync:0,secs:26,beats:16},{shape:2,sync:0,secs:9,beats:4},{shape:3,sync:1,secs:4,beats:4}];
 
 const PICTURES = () => Object.keys(SCENES).filter(k=>!SCENES[k].own);   // everything except the slot for your own files
@@ -42,7 +42,7 @@ function cleanParams(o,specs){
   for(const s of specs){
     p[s.k]=num(o?.p?.[s.k],s);
     const l=o?.m?.[s.k];
-    if(l&&!s.opts&&/^[a-z0-9]{1,12}$/.test(l.s)) m[s.k]={s:l.s,d:clamp(+l.d||0,-1,1)};
+    if(l&&(!s.opts||s.k==='on')&&/^[a-z0-9]{1,12}$/.test(l.s)) m[s.k]={s:l.s,d:clamp(+l.d||0,-1,1)};
     const c=o?.a?.[s.k];
     if(Array.isArray(c)){ const pts=c.filter(q=>Array.isArray(q)&&isFinite(q[0])&&isFinite(q[1])).slice(0,2000).map(q=>{ const c=clamp(+q[2]||0,-1,1); return c&&!stepped(s)?[+q[0],clamp(+q[1],s.min,s.max),c]:[+q[0],clamp(+q[1],s.min,s.max)]; }).sort((x,y)=>x[0]-y[0]); if(pts.length) a[s.k]=pts; }
   }
@@ -74,17 +74,19 @@ function slicePts(pts,a,b,s){                // a copy of the stretch a..b, with
 function cleanLayer(l){
   const scene=Object.hasOwn(SCENES,l?.scene)?l.scene:'nebula';
   return {id:nextId++,scene,on:l?.on!==false,blend:clamp(Math.round(+l?.blend||0),0,BLENDS.length-1),
-    seed:clamp(+l?.seed||0,0,5000),...(SCENES[scene].own?{file:String(l.file||'').slice(0,40)}:{}),...cleanParams(l,layerSpecs({scene}))};
+    seed:clamp(+l?.seed||0,0,5000),...(SCENES[scene].own?{file:String(l.file||'').slice(0,40)}:{}),...cleanParams(l,[SWITCH,...layerSpecs({scene})])};
 }
-const SWITCH=S('on','On or off',0,1,1,{opts:['Off','On']});   // exists only to be automated
+const SWITCH=S('on','On or off',0,1,1,{opts:['Off','On']});   // exists only to be automated or switched by a mover
+const MIX=S('mix','Dry / wet',0,1,1,{fmt:v=>Math.round(v*100)+'%'});      // every effect has one: how much of it is mixed with the picture that came in
 const RACK_PARAMS=[S('amt','Amount',0,1,1)], isRackId=v=>typeof v==='string'&&/^r[a-z0-9]{6,24}$/.test(v), rackId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const flatFx=list=>list.flatMap(f=>f.fx?[f,...f.fx]:[f]), fxParams=f=>f.fx?RACK_PARAMS:EFFECTS[f.id].params, fxName=f=>f.fx?f.name:EFFECTS[f.id].name;
-const oneFx=f=>({id:f.id,on:!!f.on,...cleanParams(f,[SWITCH,...EFFECTS[f.id].params])});
+const flatFx=list=>list.flatMap(f=>f.fx?[f,...f.fx]:[f]), fxParams=f=>f.fx?RACK_PARAMS:[...EFFECTS[f.id].params,MIX], fxName=f=>f.fx?f.name:EFFECTS[f.id].name;
+const oneFx=f=>({id:f.id,on:!!f.on,...cleanParams(f,[SWITCH,...EFFECTS[f.id].params,MIX])});
 function cleanRack(r){                       // accepts anything, returns a rack that is safe to run
   const seen=new Set(), fx=(Array.isArray(r?.fx)?r.fx:[]).filter(f=>f&&Object.hasOwn(EFFECTS,f.id)&&!seen.has(f.id)&&seen.add(f.id));
   return {id:isRackId(r?.id)?r.id:rackId(),name:String(r?.name||'Rack').slice(0,60),on:r?.on!==false,...cleanParams(r,[SWITCH,...RACK_PARAMS]),fx:fx.map(f=>oneFx({...f,on:f.on!==false}))};
 }
-const running=(f,env)=>f.on&&!(env?.when!==undefined&&f.a?.on&&curve(f.a.on,env.when,SWITCH)<.5);
+const isUp=(src,k)=>src[k+'up']??((src[k]||0)>.5);
+const running=(f,env)=>f.on&&!(env?.when!==undefined&&f.a?.on&&curve(f.a.on,env.when,SWITCH)<.5)&&!(f.m?.on&&env?.src&&env.move>0&&isUp(env.src,f.m.on.s)===f.m.on.d<0);     // switched on, at this moment as well
 function cleanFx(fx){                       // every effect once, in the order given, and any racks among them
   const seen=new Set(), order=[]; let racks=0;
   for(const f of Array.isArray(fx)?fx:[]){ if(!f) continue;
@@ -93,9 +95,6 @@ function cleanFx(fx){                       // every effect once, in the order g
   Object.keys(EFFECTS).forEach((id,i)=>{ if(!seen.has(id)) order.splice(Math.min(i,order.length),0,{id,on:false}); });
   return order.map(f=>f.fx?f:oneFx(f));
 }
-const cleanMovers=ms=>MOVERS.map((d,i)=>{ const m=ms?.[i]||d; return {
-  shape:clamp(Math.round(+m.shape||0),0,SHAPES.length-1),sync:m.sync?1:0,
-  secs:clamp(+m.secs||d.secs,.5,240),beats:BEATS.some(b=>b[0]===m.beats)?m.beats:d.beats}; });
 function cleanPatch(x){                     // accepts anything, returns a patch that is safe to run
   return {
     name:String(x?.name||'Untitled reel').slice(0,60), note:String(x?.note||'').slice(0,160),

@@ -8,7 +8,9 @@ const App = (() => {
   const src={}, phases=[0,.3,.6,0], layerPhase=new Map(), fxClock=new WeakMap();
   const A={ patch:null, set:{...DEF}, mine:[], racks:[], current:'reel:0', src, phases, paused:calm };
   const env=A.env={t:20,frame:0,src,get move(){return A.set.move;},get age(){return A.set.age;},get react(){return Ear.on?A.set.react:0;},clock:f=>fxClock.has(f)?fxClock.get(f):env.t*(f.p.speed??1),phase:l=>layerPhase.get(l.id)??l.seed};
-  MOVERS.forEach((_,i)=>SOURCES['m'+(i+1)]={name:()=>`${i+1} ${SHAPES[(Cut.on?Cut.target():A.patch).movers[i].shape]}`,get:()=>wave(A.patch.movers[i].shape,phases[i],i*50)});
+  // Live, a beat counter stands in for the timeline. Kicks and snares come from the music, or from the counter when nothing is playing.
+  let beat=0, since=0; A.moverClock=i=>({loop:phases[i]||0,local:since,bs:60/A.set.bpm,trig:k=>Ear.on?Ear.trig(k):gridTrig(k,beat,60/A.set.bpm)}); A.again=()=>{ since=0; dirty=true; };
+  for(let i=0;i<MOVER_MAX;i++) SOURCES['m'+(i+1)]={mover:i,name:()=>{ const m=(Cut.on?Cut.target():A.patch).movers[i]; return `${i+1} ${m.name||SHAPES[m.shape]}`; }};
 
   // ---- history and storage
   const past=[]; let lastSaved='', dirty=true;
@@ -28,7 +30,7 @@ const App = (() => {
     const p=cleanPatch(raw), my=++waiting, t0=performance.now();
     if(engine) while(!engine.all(engine.keysFor(p))){ if(performance.now()-t0>400) UI.title({name:p.name,note:'Developing'}); await new Promise(r=>setTimeout(r,30)); if(my!==waiting) return; }
     if(A.patch&&engine?.hold()) fade=1;
-    engine?.forget(); layerPhase.clear();
+    engine?.forget(); layerPhase.clear(); since=0;
     A.patch=p; A.current=key; lastChange=performance.now(); UI.title(p);
     if(!keepLooks) UI.fresh();
     A.commit(); UI.draw();
@@ -70,7 +72,7 @@ const App = (() => {
   // ---- tempo
   let taps=[];
   A.tap=()=>{ const n=performance.now(); if(taps.length&&n-taps.at(-1)>2200) taps=[]; taps.push(n); taps=taps.slice(-8);
-    A.patch.movers.forEach((m,i)=>{ if(m.sync) phases[i]=Math.round(phases[i]*m.beats)/m.beats; });
+    beat=Math.round(beat); A.patch.movers.forEach((m,i)=>{ if(m.sync) phases[i]=Math.round(phases[i]*m.beats)/m.beats; });
     if(taps.length>1){ A.set.bpm=clamp(60000*(taps.length-1)/(taps.at(-1)-taps[0]),30,300); const b=$('bpm'); if(b) b.value=A.set.bpm.toFixed(1); persist(); UI.say(`${A.set.bpm.toFixed(1)} beats a minute`); } else UI.say('Keep tapping'); };
 
   // ---- picture size
@@ -121,8 +123,8 @@ const App = (() => {
     if(!A.paused){
       if(!A.set.detail&&detail.late(real*1000,gap)) A.resize();
       env.t+=dt*Math.min(1.5,.4+.6*A.set.pace); env.frame=(env.frame+1)%100000;
-      A.patch.movers.forEach((m,i)=>phases[i]+=dt/(m.sync?m.beats*60/A.set.bpm:m.secs));
-      for(const k in SOURCES) src[k]=SOURCES[k].get();
+      beat+=dt*A.set.bpm/60; since+=dt; A.patch.movers.forEach((m,i)=>phases[i]=(phases[i]||0)+dt/(m.sync?m.beats*60/A.set.bpm:m.secs));
+      moversInto(src,A.patch.movers,A.moverClock); for(const k in SOURCES) if(SOURCES[k].get) src[k]=SOURCES[k].get();
       Ear.tick(dt,A.set.smooth,A.set.sens); engine.listen(Ear.data);
       const push=1+env.react*(.9*(src.level||0)+.5*(src.hit||0));   // music hurries the film along
       for(const f of flatFx(A.patch.fx)){ const s=fxParams(f).find(s=>s.k==='speed'); if(s) fxClock.set(f,env.clock(f)+dt*live(f,s,src,env)); }

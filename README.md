@@ -10,6 +10,7 @@ Slow vintage film visuals for the browser that can follow live music, with a tim
 - `js/effects.js` effects, palettes, film stocks, and the engine's internal passes
 - `js/racks.js` racks: 20 ready-made chains of effects
 - `js/patch.js` the reel format, movers, `SOURCES` (things that can move a control) and the default music reactions
+- `js/movers.js` movers: LFOs and envelopes with drawn shapes, when they run, and the ready-made ones; `js/sketch.js` the editor for drawing them
 - `js/reels.js` built-in reels
 - `js/mixes.js` reels made by picking from random mixes: 20 with the Bubble chamber, with movers in tempo, and 48 experiments wired to bass, mids, highs and hits
 - `js/ear.js` live listening: loudness, bass, mids, highs, hits, plus the waveform and spectrum the pictures can draw

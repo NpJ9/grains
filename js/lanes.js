@@ -10,9 +10,9 @@ const Lanes = (() => {
   const same=(a,b)=>a&&b&&a.in===b.in&&a.id===b.id&&a.k===b.k, idOf=t=>t?.id||'film', find=id=>id==='film'?null:Cut.film.tracks.find(t=>t.id===id);
 
   // ---- which controls there are
-  const fxSpecs=id=>[SWITCH,...(EFFECTS[id.split('/').pop()]?.params||RACK_PARAMS)];
+  const fxSpecs=id=>{ const E=EFFECTS[id.split('/').pop()]; return E?[SWITCH,MIX,...E.params]:[SWITCH,...RACK_PARAMS]; }, picSpecs=id=>[SWITCH,...layerSpecs({scene:id})];
   const fxAt=(list,id)=>{ const [a,b]=id.split('/'), f=list.find(f=>f.id===a); return b?f?.fx?.find(q=>q.id===b):f; };
-  const specOf=key=>key.in==='track'?(key.id==='film'?FILM_PARAMS:TRACK_PARAMS)[0]:key.in==='scene'?layerSpecs({scene:key.id}).find(s=>s.k===key.k):fxSpecs(key.id).find(s=>s.k===key.k);
+  const specOf=key=>key.in==='track'?(key.id==='film'?FILM_PARAMS:TRACK_PARAMS)[0]:key.in==='scene'?picSpecs(key.id).find(s=>s.k===key.k):fxSpecs(key.id).find(s=>s.k===key.k);
   const chains=(key,t)=>key.in==='fx'?[t?t.fx:Cut.film.fx]:(t?.clips||[]).map(c=>c.patch.fx);
   function partOf(key,t){ if(key.in==='track') return t?t.name:'Whole film'; if(key.in==='scene') return SCENES[key.id].name; const [a,b]=key.id.split('/'); if(EFFECTS[a]) return EFFECTS[a].name;
     const r=chains(key,t).map(l=>fxAt(l,a)).find(Boolean); return (r?.name||'Rack')+(b?': '+EFFECTS[b].name:''); }
@@ -25,7 +25,7 @@ const Lanes = (() => {
       ...(scenes.size?[['Pictures in its clips',[...scenes.keys()].map(id=>[{in:'scene',id},SCENES[id].name])]]:[]),
       ...(inClips.size?[['Effects in its clips',[...inClips.values()].map(([k,n])=>[k,n.replace(' (off)','')])]]:[])];
   }
-  const controls=(key)=>key.in==='track'?(key.id==='film'?FILM_PARAMS:TRACK_PARAMS):key.in==='scene'?layerSpecs({scene:key.id}):fxSpecs(key.id);
+  const controls=(key)=>key.in==='track'?(key.id==='film'?FILM_PARAMS:TRACK_PARAMS):key.in==='scene'?picSpecs(key.id):fxSpecs(key.id);
   function spans(key,t){                     // the stretches of time a lane covers, and what each one changes
     const s=specOf(key), end=Timeline.width();
     if(key.in==='track') return [{o:t||Cut.film,s,from:0,to:end,off:0}];

@@ -11,7 +11,7 @@ const UI = (() => {
 
   const TABS=[['reels','Presets'],['add','Add'],['music','Music'],['learn','Learn']];
   const CUT_TABS=[['add','Add'],['film','Film'],['learn','Learn']];
-  const cx=()=>Cut.on?Cut.ctx():{patch:App.patch,src:App.src,env:App.env,phase:i=>App.phases[i]};
+  const cx=()=>Cut.on?Cut.ctx():{patch:App.patch,src:App.src,env:App.env,phase:i=>moverPhase(App.patch.movers[i],App.moverClock(i))};
   let tabs=TABS, liveTab='reels', cutTab='add';
   let tab='reels', ticks=[], carry=null, shelf='', aim=null, find='';     // carry: what is being dragged from the Add tab. aim: what a picture chosen there is for
   const stills={}, sceneStills={}, fxStills={}, rackStills={};
@@ -100,10 +100,10 @@ const UI = (() => {
     // Everything that can be put on the picture or the timeline. One press marks it, a double-click or Enter adds it, and all of it can be dragged.
     add(){
       const live=!Cut.on, f=Cut.film, r=live?null:Cut.cur(), P=cx().patch, name=live?'the picture':r.kind==='clip'?r.clip.name:r.kind==='track'?r.track.name:'the whole film';
-      const shelves=[...(live?[]:[['reels','Presets']]),['pictures','Pictures'],['effects','Effects'],['racks','Racks'],...(live?[]:[['own','Your files']])]; if(!shelves.some(q=>q[0]===shelf)) shelf=shelves[0][0];
+      const shelves=[...(live?[]:[['reels','Presets']]),['pictures','Pictures'],['effects','Effects'],['racks','Racks'],['movers','Movers'],...(live?[]:[['own','Files']])]; if(!shelves.some(q=>q[0]===shelf)) shelf=shelves[0][0];
       if(aim&&(aim.replace?!P.layers.includes(aim.replace):!P.layers.length)) aim=null;
       const use=it=>{ if(aim&&(it.scene||it.file)){ if(aim.replace){ Devices.setPicture(aim.replace,it.scene||'own',it.file); App.commit(); return draw(); } return Devices.addPicture(it.scene||'own',it.file); }
-        if(it.rack) live?Devices.addRack(P.fx,it.rack):Cut.addRack(it.rack); else if(it.fx) live?Devices.addFx(P.fx,it.fx):Cut.addFx(it.fx); else if(live) Devices.addPicture(it.scene); else Cut.add(it); };
+        if(it.mover) Devices.addMover(it.mover); else if(it.rack) live?Devices.addRack(P.fx,it.rack):Cut.addRack(it.rack); else if(it.fx) live?Devices.addFx(P.fx,it.fx):Cut.addFx(it.fx); else if(live) Devices.addPicture(it.scene); else Cut.add(it); };
       const tile=(id,label,url,it,help,more='')=>{ const quick=aim?.replace&&(it.scene||it.file), b=pic(id,label,url,!!quick&&(it.file?aim.replace.file===it.file:aim.replace.scene===it.scene),e=>{ document.querySelectorAll('.pic.ready').forEach(x=>x.classList.remove('ready')); if(quick) return use(it); if(e.detail===1) return b.classList.add('ready'); if(e.detail<=2) use(it); });
         if(!quick) b.removeAttribute('aria-pressed'); if(help) b.dataset.i=help; if(it.fx) b.style.setProperty('--c',Help.color(it.fx)); b.dataset.find=(label+' '+more+' '+(help&&Help.get(help)?.d||'')).toLowerCase(); b.draggable=true; b.querySelector('img')?.setAttribute('draggable','false');
         b.addEventListener('dragstart',e=>{ const info=it.file&&f.files.find(q=>q.id===it.file); carry={...it,len:live?0:info?.dur?info.dur*f.bpm/60:f.bar*(info?4:8)}; e.dataTransfer.setData('text/plain',label); e.dataTransfer.effectAllowed='copy'; }); return b; };
@@ -115,6 +115,7 @@ const UI = (() => {
           ...(aim&&!live&&f.files.some(q=>q.kind!=='sound')?[el('h2',{},'Your files'),el('div',{class:'pics small'},own(f.files.filter(q=>q.kind!=='sound')))]:[]),...sets(g=>PICTURES().filter(k=>groupOf(k)===g).map(k=>tile('add-pic-'+k,SCENES[k].name,sceneStills[k],{scene:k},'scene.'+k)),'small')],
         effects:()=>[hint(`Drag an effect into the strip below${live?'':', or onto a clip or track'}, or double-click to add it to ${name}.`),...Object.entries(FX_KINDS).flatMap(([k,[n]])=>[el('h2',{},n),el('div',{class:'pics small fx'},Object.keys(EFFECTS).filter(id=>HELP_FX[id].kind===k).map(id=>tile('add-fx-'+id,EFFECTS[id].name,fxStills[id],{fx:id},'fx.'+id)))])],
         racks:()=>[hint(`Several effects set up to work together. Drag one into the strip below${live?'':' or onto a track'}, or double-click to add it to ${name}.`),...rackTiles((k,q,url)=>tile('add-rack-'+k,q.name,url,{rack:q},'',q.note||''))],
+        movers:()=>[hint(`Movers turn dials for you. Drag one straight onto a dial in the strip below, or double-click to add it to ${name}, then drag its arrows onto a dial.`),...MOVER_GROUPS.flatMap(([g,n])=>[el('h2',{},n),el('div',{class:'pics small'},MOVER_PRESETS.map((q,i)=>q.group===g?tile('add-mover-'+i,q.name,moverPics[i]??=moverPic(q.m),{mover:q.m},'='+q.name+'='+q.note,q.note):null))])],
         own:()=>[hint('Videos, photos and songs from your computer. You can also drop them anywhere on this window, or onto a track to choose the place.'),el('button',{class:'btn main',id:'own-add',onclick:()=>inp.click()},'Choose files'),f.files.length?el('div',{class:'pics',style:'margin-top:16px'},own(f.files)):null],
       }[shelf]();
       return [el('input',{class:'field find',id:'find',type:'search',placeholder:'Search','aria-label':'Search',value:find,oninput:e=>{ find=e.target.value; sift(); }}),el('div',{class:'who'},chips('Show',shelves,shelf,v=>{ shelf=v; aim=null; $('body').scrollTop=0; draw(); $('body').scrollTop=0; },'shelf')),inp,...show];
@@ -135,7 +136,7 @@ const UI = (() => {
     return parts;
   };
 
-  const groupOf=k=>SCENES[k].group||(SCENES[k].by?'film':'space');
+  const moverPics=[], groupOf=k=>SCENES[k].group||(SCENES[k].by?'film':'space');
   function sift(){                           // show only what matches the search, and only headings with something under them
     const q=find.trim().toLowerCase().split(/\s+/).filter(Boolean); $('body').querySelectorAll('.pic[data-find]').forEach(b=>(b.closest('.mine')||b).hidden=!q.every(w=>b.dataset.find.includes(w)));
     $('body').querySelectorAll('h2').forEach(h=>{ const n=h.nextElementSibling; h.hidden=q.length>0&&n?.classList.contains('pics')&&!n.querySelector('.pic:not([hidden])')||!!n?.classList.contains('pics')&&![...n.children].some(c=>!c.hidden); });

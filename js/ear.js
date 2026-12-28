@@ -6,7 +6,7 @@ const Ear = (() => {
   const names={level:'Loudness',bass:'Bass',mids:'Mids',highs:'Highs',hit:'Hits'};
   const FLOOR={level:.012,bass:.004,mids:.0016,highs:.0005,wave:.03};
   let ctx=null, stream=null, an=null, bins=null, wave=null, rate=48000, kind='', label='', device='', turn=0;
-  let read=null, clock=0;
+  let read=null, clock=0; const beats_={kick:[],snare:[],hit:[]};     // when each was last heard, for movers that wait for them
   for(const k in names) SOURCES[k]={name:()=>names[k],get:()=>v[k]};
 
   const can={
@@ -15,7 +15,7 @@ const Ear = (() => {
   };
   const raw={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
 
-  function stop(){ turn++; stream?.getTracks().forEach(t=>{ t.onended=null; t.stop(); }); ctx?.close().catch(()=>{}); ctx=stream=an=read=null; kind=label=''; for(const k in v) v[k]=0; }
+  function stop(){ turn++; stream?.getTracks().forEach(t=>{ t.onended=null; t.stop(); }); ctx?.close().catch(()=>{}); ctx=stream=an=read=null; kind=label=''; for(const k in v) v[k]=0; for(const k in beats_) beats_[k].length=0; }
   // Start from a click. Resolves to '' when listening, or to a sentence saying why not.
   async function start(want,id){
     stop(); const me=turn;
@@ -51,7 +51,7 @@ const Ear = (() => {
   // Measures one moment of sound. Used live, and by sound.js to go through a whole song.
   //   bins: decibels per frequency, wave: samples, row: 512 bytes to fill, waveform then spectrum
   function meter(){
-    const peak={}; let last=null, fluxMean=0, sinceHit=9;
+    const peak={}, lately=[], gap={kick:9,snare:9}, tops={low:-90,snap:-90,kick:-90,snare:-90}; let last=null, fluxMean=0, sinceHit=9, T=0;
     // Loudest recent moment counts as full scale, so quiet and loud playing both use the whole range.
     const fit=(k,x,dt,gain)=>{ const f=FLOOR[k]/gain; peak[k]=Math.max(x,(peak[k]||f)*Math.exp(-dt/14),f); return Math.pow(Math.min(1,x/peak[k]),.85); };
     return (bins,wave,rate,dt,gain,row)=>{
@@ -65,6 +65,12 @@ const Ear = (() => {
       let flux=0; if(last) now.forEach((x,i)=>flux+=Math.max(0,x-last[i]-1.5)); flux/=32; last=now; sinceHit+=dt;
       out.hit=flux>2.2&&flux>fluxMean*1.7&&sinceHit>.13&&top*gain>.01; if(out.hit) sinceHit=0;
       fluxMean+=(flux-fluxMean)*Math.min(1,dt*1.5);
+      // drums: a kick is a sudden rise at the very bottom, a snare one in its body and its rattle together
+      const db=(a,b)=>20*Math.log10(band(a,b)*gain+1e-6), z_={t:T+=dt,low:db(38,110),body:db(170,420),mid:db(700,1500),snap:db(1700,7500)}, up=k=>z_[k]-Math.min(...lately.map(q=>q[k]),z_[k]); gap.kick+=dt; gap.snare+=dt;
+      for(const k of ['low','snap']) tops[k]=Math.max(z_[k],tops[k]-dt*1.6,-78);
+      const loud=top*gain>.01; out.kick=loud&&gap.kick>.17&&up('low')>5&&z_.low>tops.low-10; out.snare=loud&&gap.snare>.17&&up('snap')>7&&up('body')>4&&z_.snap>tops.snap-9;
+      for(const [k,x,least] of [['kick',z_.low,6],['snare',(z_.body+z_.mid)/2,6]]){ tops[k]-=dt*.3; if(!out[k]) continue; if(x>tops[k]) tops[k]=x; else if(x<tops[k]-least) out[k]=false; if(out[k]) gap[k]=0; }      // as strong as the others lately, or it is a hat or a bass note
+      lately.push(z_); while(lately.length>1&&lately[0].t<T-.075) lately.shift();
       // pictures of the sound
       const pk=peak.wave=Math.max(top,(peak.wave||0)*Math.exp(-dt/6),FLOOR.wave/gain);
       let z=0; for(let i=1;i<900;i++) if(wave[i-1]<0&&wave[i]>=0){ z=i; break; }
@@ -82,9 +88,11 @@ const Ear = (() => {
   function tick(dt,smooth,gain){
     clock+=dt;
     if(!an) for(let i=0;i<W;i++){ row[i]=humWave(i/(W-1),clock); row[W+i]=humSpec(i/(W-1),clock); }
-    else { an.getFloatFrequencyData(bins); an.getFloatTimeDomainData(wave); settle(v,read(bins,wave,rate,dt,gain,row),dt,smooth); }
+    else { an.getFloatFrequencyData(bins); an.getFloatTimeDomainData(wave); const m=read(bins,wave,rate,dt,gain,row); settle(v,m,dt,smooth); for(const k in beats_) if(m[k]){ beats_[k].push(clock); if(beats_[k].length>6) beats_[k].shift(); } }
     data.copyWithin(W*2,W,W*(H-1)); data.set(row.subarray(W),W); data.set(row.subarray(0,W),0);
   }
+  // How long ago the last kick, snare or hit was, and how long until the next one should come if they go on as they have.
+  function trig(kind){ const l=beats_[kind], n=l.length, last=n?l[n-1]:-1e9, gaps=l.slice(1).map((t,i)=>t-l[i]).sort((a,b)=>a-b), next=n>2?last+gaps[gaps.length>>1]-clock:1e9; return {since:clock-last,next:next<0?1e9:next}; }
   const wave1=(x,s)=>window.waveShape(1,x,s);
-  return {W,H,data,v,can,meter,settle,humSpec,humWave,start,stop,inputs,tick,names,get on(){return !!an;},get kind(){return kind;},get label(){return label;},get device(){return device;}};
+  return {W,H,data,v,can,meter,settle,humSpec,humWave,start,stop,inputs,tick,trig,names,get on(){return !!an;},get kind(){return kind;},get label(){return label;},get device(){return device;}};
 })();

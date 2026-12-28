@@ -144,8 +144,21 @@ const HELP_UI={
 layer:['A picture','One exposure. Up to four are laid over one another, like winding the film back and shooting again.'],
 rack:['A rack','Several effects that work as one. Amount mixes between the untouched picture and all of them together.'],
 'rack.amt':['Amount','How much of the rack you see. 0 is as if it were not there, 1 is all of it. A good control to let a mover drive.'],
-mover:['A mover','Moves other controls for you, like an LFO on a synth. Press the wave beside any dial to connect one.'],
-'mover.shape':['Shape','Sine glides, Wander drifts at random, Step jumps to new places, Pulse hits and fades, Ramp climbs and drops.'],
+mover:['A mover','Turns dials for you, like the LFOs and envelopes of a synth. Drag its arrows onto any dial, or press the wave beside a dial.'],
+'mover.draw':['Its shape','Press to add a point and drag it about. Drag a small ring to bend the line, double-click a point to take it away. Right-click for more shapes.'],
+'mover.point':['The chosen point','When it comes, counted from the start of the round, and how high it is. Click either one to type.'],
+'mover.grid':['Grid','Points snap to these steps, so they land on the beat. Hold Alt to place one freely.'],
+'mover.run':['Runs','Round and round, once from the start of the clip, afresh at every kick or snare, or timed so that it peaks exactly on the next one. Without a song, the grid stands in for the drums.'],
+'mover.smooth':['Smooth','Rounds off corners and jumps.'],
+'mover.start':['Start','Begins the round part of the way through, to line it up with your music.'],
+'mover.wait':['Wait','How long it waits before it plays. Type a number for an exact place.'],
+grip:['Connect it','Drag these arrows onto any dial, or onto an On / off switch.'],
+mix:['Dry / wet','How much of this effect you see. At 0 the picture passes through untouched. Let a mover drive it, or automate it on the timeline.'],
+gate:['On / off','Switches it. Press the wave to let a mover or a drum switch it, or to draw it on the timeline.'],
+pickall:['Choose all','Chooses every device here, to fold, switch or remove them together. Ctrl-click a title to choose one, Shift-click for a row of them.'],
+foldall:['Fold all','Makes every device narrow, so there is room for what comes next. Anything you add opens by itself.'],
+'add.mover':['Add a mover','Opens the ready-made ones: risers, pumps, drum hits and more.'],
+'mover.shape':['Shape','Sine glides, Wander drifts at random, Step jumps to new places, Pulse hits and fades, Ramp climbs and drops. Drawn is any shape you like.'],
 'mover.sync':['Timing','Free runs in seconds. In tempo follows the beats, so it lines up with your music.'],
 'mover.secs':['Cycle','How long one round takes. 20 to 60 seconds is slow enough to feel alive without being noticed.'],
 'mover.beats':['Cycle length','How many beats one round takes.'],
@@ -172,7 +185,7 @@ const Help=(()=>{
   const layerWords=s=>HELP_LAYER[s];
   // key: fx.hal, fx.hal.glow, scene.neon, scene.neon.a, layer.size, or anything in HELP_UI
   function get(key){
-    const [a,b,c]=key.split('.');
+    if(key[0]==='='){ const [,t,d]=key.split('='); return {t,d}; } const [a,b,c]=key.split('.');
     if(a==='fx'&&HELP_FX[b]){ const h=HELP_FX[b], e=EFFECTS[b]; if(!c) return {t:e.name,d:h.what,page:'fx.'+b}; const s=e.params.find(s=>s.k===c); return {t:s?.label||SWITCH.label,d:h.k[c]||HELP_UI.power[1],page:'fx.'+b}; }
     if(a==='scene'&&HELP_SCENE[b]){ const h=HELP_SCENE[b], i='abc'.indexOf(c); return c&&i>=0?{t:SCENES[b].abc[i],d:h[i+1],page:'scene.'+b}:{t:SCENES[b].name,d:h[0],page:'scene.'+b}; }
     if(a==='layer'&&HELP_LAYER[b]) return {t:b==='blend'?'Expose as':[...LAYER_PARAMS,...MIRROR_PARAMS].find(s=>s.k===b)?.label||'Palette',d:HELP_LAYER[b]};

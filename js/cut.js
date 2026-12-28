@@ -14,9 +14,9 @@ const Cut = (() => {
   const target=()=>{ const r=cur(); return r.kind==='clip'?r.clip.patch:r.kind==='track'?{layers:[],fx:r.track.fx,movers:film.movers}:{layers:[],fx:film.fx,movers:film.movers}; };
 
   // ---- the state of everything at a moment
+  const clockOf=(m,i,sec,local)=>({loop:m.sync?sec/bs()/m.beats:(OFFS[i]||0)+local/m.secs,local,bs:bs(),trig:k=>Sound.trig(film,sec,k)});
   function srcAt(movers,sec,local,out){
-    movers.forEach((m,i)=>{ out['m'+(i+1)]=wave(m.shape,m.sync?sec/bs()/m.beats:OFFS[i]+local/m.secs,i*50); });
-    return Sound.at(film,sec,out);
+    moversInto(out,movers,(i,m)=>clockOf(m,i,sec,local)); return Sound.at(film,sec,out);
   }
   let soundSig='', reacting=0, rev=0, stale=true;      // rev: goes up with every change to the film. stale: some small pictures may be out of date
   // How far a clock has run by local second ls. Exact when the speed is steady; otherwise added up in small
@@ -39,7 +39,7 @@ const Cut = (() => {
       clock:f=>{ const s=EFFECTS[f.id].params.find(s=>s.k==='speed'); return s?run(f,s,0,1,false,ls,base,movers):env.t; },
       phase:l=>run(l,SPEED,l.seed,pace,!SCENES[l.scene].own,ls,base,movers),
       media:clip?l=>slotFor(clip,l)?.tex?slotFor(clip,l):null:null};
-    env.phases=i=>{ const m=movers[i]; return m.sync?beat/m.beats:OFFS[i]+ls/m.secs; };
+    env.phases=i=>moverPhase(movers[i],clockOf(movers[i],i,sec,ls));
     return env;
   }
 

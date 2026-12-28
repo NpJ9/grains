@@ -18,7 +18,7 @@ const Sound = (() => {
     for(let i=0;i<N/2;i++) bins[i]=20*Math.log10(Math.hypot(re[i],im[i])/N+1e-12);
   }
   async function measure(buf,tell){
-    const n=Math.max(1,Math.ceil(buf.duration*RATE)), an={buf,n,raw:new Float32Array(n*4),hits:new Uint8Array(n),rows:new Uint8Array(n*W*2)};
+    const n=Math.max(1,Math.ceil(buf.duration*RATE)), an={buf,n,raw:new Float32Array(n*4),hits:new Uint8Array(n),rows:new Uint8Array(n*W*2),on:{kick:[],snare:[],hit:[]}};     // on: when each drum is struck, in seconds
     const chans=[...Array(buf.numberOfChannels)].map((_,i)=>buf.getChannelData(i)), wave=new Float32Array(N), bins=new Float32Array(N/2), read=Ear.meter();
     let due=performance.now()+30;
     for(let f=0;f<n;f++){
@@ -26,7 +26,7 @@ const Sound = (() => {
       for(let i=0;i<N;i++){ let s=0; for(const c of chans) s+=c[at+i]||0; wave[i]=s/chans.length; }
       spectrum(wave,bins);
       const m=read(bins,wave,buf.sampleRate,1/RATE,1,an.rows.subarray(f*W*2,(f+1)*W*2));
-      for(let k=0;k<4;k++) an.raw[f*4+k]=m[KEYS[k]]; an.hits[f]=m.hit?1:0;
+      for(let k=0;k<4;k++) an.raw[f*4+k]=m[KEYS[k]]; an.hits[f]=m.hit?1:0; for(const k in an.on) if(m[k]) an.on[k].push(f/RATE);
       if(performance.now()>due){ tell?.(f/n); await new Promise(r=>setTimeout(r)); due=performance.now()+30; }
     }
     return an;
@@ -51,6 +51,13 @@ const Sound = (() => {
       const v=smoothed(an,film.smooth), g=fadeAt(c,sec/spb(film))*Math.min(1,c.gain);
       for(let k=0;k<5;k++) out[KEYS[k]]=Math.max(out[KEYS[k]],v[f*5+k]*g); }
     return out;
+  }
+  // The last kick, snare or hit before a moment and the next one after it, in seconds. Without drums the grid stands in.
+  function trig(film,sec,kind){
+    let last=-1e9, next=1e9, any=false;
+    for(const c of clips(film)){ const T=shelf.get(c.file).on[kind]; if(T.length<4) continue; any=true; const [a,b]=reach(c,film), off=a-c.lead, t=sec-off+1e-6; let lo=0, hi=T.length; while(lo<hi){ const m=lo+hi>>1; T[m]<=t?lo=m+1:hi=m; }
+      let i=lo-1; while(i>=0&&T[i]+off>=b) i--; if(i>=0&&T[i]>=c.lead-1e-6) last=Math.max(last,T[i]+off); let j=lo; while(j<T.length&&T[j]<c.lead) j++; if(j<T.length&&T[j]+off<b) next=Math.min(next,T[j]+off); }
+    return any?{since:sec-last,next:next-sec}:gridTrig(kind,sec/spb(film),spb(film));
   }
   function picture(film,sec,data){           // fills the texture the pictures draw sound from
     const list=clips(film), H=Ear.H;
@@ -80,5 +87,5 @@ const Sound = (() => {
     const list=clips(film).filter(c=>{ const [x,y]=reach(c,film); return y>a&&x<b; }); if(!list.length) return null;
     const ac=new OfflineAudioContext(2,Math.max(1,Math.round((b-a)*48000)),48000); list.forEach(c=>schedule(c,film,a,ac,0)); return ac.startRendering();
   }
-  return {load,has:id=>shelf.has(id),get:id=>shelf.get(id),drop:id=>shelf.delete(id),heard:film=>clips(film).length>0,at,picture,play,stop,now,mix};
+  return {load,has:id=>shelf.has(id),get:id=>shelf.get(id),drop:id=>shelf.delete(id),heard:film=>clips(film).length>0,at,trig,picture,play,stop,now,mix};
 })();
