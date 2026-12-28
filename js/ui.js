@@ -75,11 +75,11 @@ const UI = (() => {
   function docMenu(){ const r=$('doc').getBoundingClientRect(); if(Cut.on) return Files.menu(r.left,r.bottom+4);
     menu(r.left,r.bottom+4,[['Save as your own preset',savePreset,false,'Ctrl S'],['Your presets',()=>{ group='mine'; if($('panel').hidden) toggle(true); go('reels'); }],'',['Copy settings as text',()=>App.copy()],['Undo',()=>App.undo(),!App.canUndo(),'Ctrl Z']]); }
   let group='all'; const GROUPS=[['all','All'],['lab','Experiments'],['chamber','Bubble chamber'],['trail','Light trails'],['light','Lights'],['space','Space'],['film','Film-makers'],['mine','Yours']];
-  const reelPics=ok=>REELS.map((r,i)=>ok(r)?pic('reel-'+i,r.name,stills['reel:'+i],App.current==='reel:'+i,()=>App.load('reel:'+i)):null).filter(Boolean);
+  const preset=(id,name,k)=>Midi.tag(pic(id,name,stills[k],App.current===k,()=>App.load(k)),'load',k), reelPics=ok=>REELS.map((r,i)=>ok(r)?preset('reel-'+i,r.name,'reel:'+i):null).filter(Boolean);
   // ---- tabs
   const views={
     reels(){
-      const mine=App.mine.map((r,i)=>el('div',{class:'mine'},pic('mine-'+i,r.name,stills['mine:'+r.key],App.current==='mine:'+r.key,()=>App.load('mine:'+r.key)),
+      const mine=App.mine.map((r,i)=>el('div',{class:'mine'},preset('mine-'+i,r.name,'mine:'+r.key),
         el('button',{class:'btn',id:'del-'+i,style:'min-height:44px;margin-top:4px','aria-label':'Delete '+r.name,onclick:()=>App.forget(r.key)},'Delete')));
       const name=el('input',{class:'field',id:'save-name',type:'text',maxlength:60,placeholder:'Name this preset','aria-label':'Name this preset'});
       const code=el('input',{class:'field',id:'load-code',type:'text',placeholder:'Paste settings here','aria-label':'Paste settings here',autocomplete:'off'});
@@ -149,7 +149,7 @@ const UI = (() => {
     b.replaceChildren(...[...views[tab]()].flat().filter(Boolean));
     if(tab==='add'&&find) sift(); b.scrollTop=y; if(f&&$(f)&&!$('chain').contains($(f))&&$(f)!==document.activeElement) $(f)?.focus({preventScroll:true});
     $('tabs').querySelectorAll('button').forEach(t=>{ const on=t.id==='tab-'+tab; t.setAttribute('aria-selected',on); t.tabIndex=on?0:-1; });
-    b.setAttribute('aria-labelledby','tab-'+tab); tickNow();
+    b.setAttribute('aria-labelledby','tab-'+tab); Midi.paint(); tickNow();
   }
   function tickNow(){
     if($('panel').hidden) return;
@@ -182,5 +182,5 @@ const UI = (() => {
   }
   function title(p){ $('reelName').textContent=p.name; $('reelNote').textContent=p.note; top(); }
   return {init,draw,top,confirm,savePreset,mode,go,scope,cx,views,choice,menu,ask,browse,groupOf,addRack:(F,r)=>Devices.addRack(F,r),fxStills,rackStills,showFx:id=>Devices.showFx(id),get carry(){return carry;},set carry(v){carry=v;},kit:{el,svg,slider,chips,pic,frac,unfrac,show},music,tickNow,toggle,say,title,stills,sceneStills,fresh(){ aim=null; },
-    get state(){ return Cut.on?{tab:liveTab,open:mode.open}:{tab,open:!$('panel').hidden}; }, set state(s){ if(TABS.some(t=>t[0]===s?.tab)) tab=s.tab; if(s?.open) toggle(true); }};
+    get tab(){return tab;},get state(){ return Cut.on?{tab:liveTab,open:mode.open}:{tab,open:!$('panel').hidden}; }, set state(s){ if(TABS.some(t=>t[0]===s?.tab)) tab=s.tab; if(s?.open) toggle(true); }};
 })();

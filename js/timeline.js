@@ -21,7 +21,7 @@ const Timeline = (() => {
   }
 
   // ---- drawing
-  const ICON={play:'M4.5 2.5v11l9-5.5z',pause:'M5 3v10M11 3v10',home:'M3.5 3v10M13 3L6.5 8l6.5 5z',loop:'M12 5.5H5a3 3 0 000 6h7M9.8 3.2l2.4 2.3-2.4 2.3',undo:'M6 2.5L3 5.5l3 3M3 5.5h6.5a3.6 3.6 0 010 7.2H6',redo:'M10 2.5l3 3-3 3M13 5.5H6.5a3.6 3.6 0 000 7.2H10',
+  const ICON={play:'M4.5 2.5v11l9-5.5z',pause:'M5 3v10M11 3v10',rec:'M12.5 8a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z',home:'M3.5 3v10M13 3L6.5 8l6.5 5z',loop:'M12 5.5H5a3 3 0 000 6h7M9.8 3.2l2.4 2.3-2.4 2.3',undo:'M6 2.5L3 5.5l3 3M3 5.5h6.5a3.6 3.6 0 010 7.2H6',redo:'M10 2.5l3 3-3 3M13 5.5H6.5a3.6 3.6 0 000 7.2H10',
     split:'M8 1.5v13M5 5L2 8l3 3M11 5l3 3-3 3',dup:'M2.5 5.5h7v8h-7zM6 5.5v-3h7.5v8h-4',del:'M3 4.5h10M6.2 4.5v-2h3.6v2M4.5 4.5l.7 9h5.6l.7-9',auto:'M1.5 12.5L6 5l4 5.5 4.5-8',pencil:'M3 13l.8-3.4L11 2.4l2.6 2.6-7.2 7.2z',fit:'M2 3v10M14 3v10M4.5 8h7M6.4 6l-2 2 2 2M9.6 6l2 2-2 2',full:'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4',snap:'M3 2.5V8a5 5 0 0010 0V2.5M3 5h3M10 5h3M6 2.5V8a2 2 0 004 0V2.5',more:'M1.5 12.5L6 5l4 5.5 4.5-8'};
   // A toolbar button: a picture, a word where the picture is not enough, and a tip that names the key.
   const btn=(id,icon,tip,go,word,x={})=>buttons[id]=el('button',{id:'t-'+id,onclick:go,title:tip,'aria-label':word||tip.replace(/ \(.*/,''),...x},icon?svg(16,ICON[icon]):null,word?el('span',{},word):null);
@@ -30,8 +30,8 @@ const Timeline = (() => {
     const bpm=el('input',{class:'field',id:'t-bpm',type:'number',min:30,max:300,step:'any','aria-label':'Tempo in beats a minute',onchange:e=>{ Cut.tempo(+e.target.value); e.target.value=+F().bpm.toFixed(2); }});
     $('dock').append(el('div',{id:'grip','aria-hidden':'true',title:'Drag to resize'}),
       el('div',{id:'tbar',role:'toolbar','aria-label':'Timeline'},
-        el('div',{},btn('home','home','Back to the start (Home)',()=>{ Cut.seek(0); scroller.scrollLeft=0; }),btn('play','play','Play from the marker, or stop (Space). Shift Space carries on',()=>Cut.play()),btn('loop','loop','Loop (Ctrl L)',()=>loop()),timeEl,el('label',{for:'t-bpm',class:'tempo'},'Tempo',bpm)),
-        el('div',{},btn('split','split','Split (Ctrl E)',Area.split,'Split'),btn('dup','dup','Duplicate (Ctrl D)',Area.duplicate,'Duplicate'),btn('del','del','Delete (Delete)',Area.remove,'Delete'),el('i',{class:'gap'}),
+        el('div',{},btn('home','home','Back to the start (Home)',()=>{ Cut.seek(0); scroller.scrollLeft=0; }),btn('play','play','Play from the marker, or stop (Space). Shift Space carries on',()=>Cut.play()),btn('rec','rec','Record what you turn (R). Press it while playing to begin and end there',()=>Rec.toggle()),btn('loop','loop','Loop (Ctrl L)',()=>loop()),timeEl,el('label',{for:'t-bpm',class:'tempo'},'Tempo',bpm)),
+        el('div',{},btn('split','split','Split (Ctrl E)',Area.split,'Split'),btn('dup','dup','Duplicate (Ctrl D)',Area.duplicate,'Duplicate'),btn('del','del','Delete (Delete)',()=>erase(),'Delete'),el('i',{class:'gap'}),
           btn('auto','auto','Show or hide automation (A)',()=>Lanes.toggleAll(),'Automation'),btn('pencil','pencil','Draw mode (B)',()=>{ Lanes.pencil=!Lanes.pencil; state(); },'Draw'),btn('snap','snap','Stick to the grid (Ctrl 4). Hold Alt to ignore it',()=>{ snap=!snap; state(); },'Snap'),btn('grid',null,'Size of the grid',e=>{ const r=e.currentTarget.getBoundingClientRect(); UI.menu(r.left,r.bottom+4,[['Finer',()=>regrid(-1),false,'Ctrl 1'],['Coarser',()=>regrid(1),false,'Ctrl 2'],[trip?'Straight':'Triplets',()=>{ trip=!trip; draw(); },false,'Ctrl 3'],[fixed===null?'Keep this size':'Follow the zoom',()=>regrid(0),false,'Ctrl 5']]); },'1/4')),
         el('div',{},btn('undo','undo','Undo (Ctrl Z)',Cut.undo),btn('redo','redo','Redo (Ctrl Y)',Cut.redo),btn('out',null,'Zoom out (-)',()=>zoom(1/1.4),'\u2212'),btn('fit','fit','Fit the film in the window',fit),btn('in',null,'Zoom in (+)',()=>zoom(1.4),'+'))),
       scroller=el('div',{id:'tl'},inner=el('div',{id:'tin'})));
@@ -47,8 +47,8 @@ const Timeline = (() => {
   function loop(){ if(Area.loop()) return; const L=F().loop, r=Cut.cur(); if(!L.on){ if(r.clip&&!(L.b>L.a)||L.b<=L.a){ L.a=r.clip?r.clip.start:toGrid(Cut.mark); L.b=L.a+(r.clip?r.clip.len:F().bar*4); } L.on=true; } else L.on=false; Cut.commit(); }
 
   function state(){
-    const b=buttons, r=Cut.cur(); b.play.replaceChildren(svg(16,ICON[Cut.playing?'pause':'play'])); b.play.classList.toggle('solid',!Cut.playing); b.auto.setAttribute('aria-pressed',Lanes.open.size>0); b.pencil.setAttribute('aria-pressed',Lanes.pencil); b.pencil.hidden=!Lanes.open.size; b.loop.setAttribute('aria-pressed',F().loop.on); b.snap.setAttribute('aria-pressed',snap);
-    const some=Area.has(), whole=r.kind==='track'&&!Area.here; b.split.disabled=!some&&!Area.here; b.dup.disabled=!some&&!whole; b.del.disabled=!some&&!whole; b.grid.querySelector('span').textContent=gridName(); b.undo.disabled=!Cut.canUndo; b.redo.disabled=!Cut.canRedo;
+    const b=buttons, r=Cut.cur(); b.play.replaceChildren(svg(16,ICON[Cut.playing?'pause':'play'])); b.play.classList.toggle('solid',!Cut.playing); b.rec.setAttribute('aria-pressed',Rec.on); $('dock').classList.toggle('recording',Rec.on); b.auto.setAttribute('aria-pressed',Lanes.open.size>0); b.pencil.setAttribute('aria-pressed',Lanes.pencil); b.pencil.hidden=!Lanes.open.size; b.loop.setAttribute('aria-pressed',F().loop.on); b.snap.setAttribute('aria-pressed',snap);
+    const some=Area.has(), whole=r.kind==='track'&&!Area.here; b.split.disabled=!some&&!Area.here; b.dup.disabled=!some&&!whole; b.del.disabled=!some&&!whole&&!Lanes.point; b.grid.querySelector('span').textContent=gridName(); b.undo.disabled=!Cut.canUndo; b.redo.disabled=!Cut.canRedo;
     if(document.activeElement!==$('t-bpm')) $('t-bpm').value=+F().bpm.toFixed(2); playhead(Cut.T,true);
   }
   const X=b=>(b*ppb).toFixed(1)+'px';
@@ -88,7 +88,7 @@ const Timeline = (() => {
     if(!Cut.on) return; const f=F(), r=Cut.cur(), focus=document.activeElement?.id, x=scroller.scrollLeft, y=scroller.scrollTop;
     const live=new Set(allClips(f).map(c=>c.id)); for(const k of made.keys()) if(!live.has(k)){ made.delete(k); waves.delete(k); }
     const rows=f.tracks.map(t=>el('div',{class:'rowt'+(lit(f).includes(t)?'':' off'),id:'row-'+t.id},
-      head(r.track===t&&r.kind==='track',el('button',{class:'sw',id:'sw-'+t.id,role:'switch','aria-checked':String(t.on),'aria-label':`Show ${t.name}`,onclick:()=>{ t.on=!t.on; Cut.commit(); }}),
+      head(r.track===t&&r.kind==='track',Midi.tag(el('button',{class:'sw',id:'sw-'+t.id,role:'switch','aria-checked':String(t.on),'aria-label':`Show ${t.name}`,onclick:()=>{ t.on=!t.on; Cut.commit(); }}),t,'on'),
         el('button',{class:'tname',id:'tn-'+t.id,'aria-pressed':String(r.track===t&&r.kind==='track'),onclick:()=>choose('track',t.id)},t.name),t.solo?el('button',{class:'solo',id:'so-'+t.id,title:'Solo off (S)','aria-label':`Stop soloing ${t.name}`,onclick:()=>{ delete t.solo; Cut.commit(); }},'Solo'):null,autoBtn(t)),
       lane({'data-track':t.id},t.clips.slice().sort((a,b)=>a.start-b.start).map(c=>clipEl(c,'clip')),t.clips.length||f.tracks.some(t=>t.clips.length)?null:el('em',{},'Drag a preset, picture or file here'))));
     const s=el('div',{class:'rowt sound'+(f.sound.on?'':' off'),id:'row-sound'},head(false,el('button',{class:'sw',id:'sw-sound',role:'switch','aria-checked':String(f.sound.on),'aria-label':'Play the sound',onclick:()=>{ f.sound.on=!f.sound.on; Cut.commit(); }}),el('span',{class:'tname'},'Sound')),
@@ -96,7 +96,7 @@ const Timeline = (() => {
     const m=el('div',{class:'rowt whole',id:'row-film'},head(r.kind==='film',el('button',{class:'tname',id:'tn-film','aria-pressed':String(r.kind==='film'),onclick:()=>choose('film')},'Whole film'),autoBtn(null)),lane({'data-film':1},el('em',{},'Effects here cover everything')));
     const L=f.loop, brace=L.b>L.a?el('div',{id:'brace',class:L.on?'on':'',style:`left:${X(L.a)};width:${X(L.b-L.a)}`},el('b',{class:'braceL'}),el('b',{class:'braceR'})):null;
     inner.replaceChildren(el('div',{class:'rowt',id:'ruler'},head(false,el('button',{class:'tname',id:'add-track',disabled:f.tracks.length>=16,onclick:()=>{ const t=Cut.newTrack(); Cut.select('track',t.id); Cut.commit(); UI.draw(); }},'Add a track')),el('div',{class:'lane',id:'rlane',style:`width:${X(width())}`},el('canvas',{id:'rcv'}),brace,el('div',{id:'mark'}))),...rows,s,m,el('div',{id:'phead'}));
-    curves(true); scroller.scrollLeft=x; scroller.scrollTop=y; if(focus&&$(focus)!==document.activeElement&&inner.contains($(focus))) $(focus).focus({preventScroll:true}); ruler(); state();
+    curves(true); scroller.scrollLeft=x; scroller.scrollTop=y; if(focus&&$(focus)!==document.activeElement&&inner.contains($(focus))) $(focus).focus({preventScroll:true}); ruler(); state(); Midi.paint();
   }
   function size(){ inner.style.width=HEAD()+width()*ppb+'px'; inner.style.setProperty('--head',HEAD()+'px'); }
   function ruler(){                          // bar numbers, only for the part in view
@@ -118,7 +118,7 @@ const Timeline = (() => {
     for(const [id,m] of made){ const on=r.clip?.id===id; if(m.e.classList.contains('on')!==on){ m.e.classList.toggle('on',on); m.e.setAttribute('aria-pressed',on); } }
     state(); return true;
   }
-  function hold(move,up){ const m=e=>{ e.preventDefault(); move(e); }, u=e=>{ removeEventListener('pointermove',m); removeEventListener('pointerup',u); removeEventListener('pointercancel',u); drag=null; up?.(e); }; addEventListener('pointermove',m,{passive:false}); addEventListener('pointerup',u); addEventListener('pointercancel',u); drag=true; }
+  function hold(move,up){ const m=e=>{ if(!e.buttons&&e.pointerType!=='touch') return u(e); e.preventDefault(); move(e); }, u=e=>{ removeEventListener('pointermove',m); removeEventListener('pointerup',u); removeEventListener('pointercancel',u); drag=null; up?.(e); }; addEventListener('pointermove',m,{passive:false}); addEventListener('pointerup',u); addEventListener('pointercancel',u); drag=true; }
   const beatAt=e=>Math.max(0,(e.clientX-scroller.getBoundingClientRect().left-HEAD()+scroller.scrollLeft)/ppb);
   const under=e=>document.elementsFromPoint(e.clientX,e.clientY).map(x=>x.closest?.('[data-track],[data-sound]')).find(Boolean);
   function down(e){
@@ -166,7 +166,7 @@ const Timeline = (() => {
     else if(row){ const id=row.id.slice(4), tr=F().tracks.find(q=>q.id===id); if(tr){ choose('track',id); if(inLane){ Area.at(id); Cut.place(toEdges(beatAt(e),null,e)); } const i=F().tracks.indexOf(tr), mv=d=>()=>{ F().tracks.splice(i+d,0,F().tracks.splice(i,1)[0]); Cut.commit(); UI.draw(); };
         items=[...(inLane?[['Paste',Area.paste,!Area.full,'Ctrl V'],['Add empty time here',Area.addTime,false,'Ctrl I']]:[]),[Lanes.isOpen(tr)?'Hide automation':'Show automation',()=>Lanes.toggle(tr),false,'U'],[tr.solo?'Solo off':'Solo',Area.solo,false,'S'],['Duplicate track',Cut.copyTrack,F().tracks.length>=16],['Add a track',()=>$('add-track').click(),F().tracks.length>=16],['Move up',mv(-1),!i],['Move down',mv(1),i===F().tracks.length-1],['Remove track',Cut.remove,F().tracks.length<2]]; }
       else if(id==='film') items=[[Lanes.isOpen(null)?'Hide automation':'Show automation',()=>Lanes.toggle(null)]]; }
-    if(items.length){ e.preventDefault(); UI.menu(e.clientX,e.clientY,items); }
+    const ctl=t.closest('[data-map]'); if(ctl&&!lane_) items=[...Midi.items(...ctl.at),'',...items]; if(items.length){ e.preventDefault(); UI.menu(e.clientX,e.clientY,items); }
   }
   const files=e=>[...e.dataTransfer?.types||[]].includes('Files');
   function dropping(){                       // from the Add tab, or files from the computer
@@ -196,6 +196,7 @@ const Timeline = (() => {
   let byHand=false;                         // after a mouse click, Space still means play
   addEventListener('pointerdown',()=>{ byHand=true; },true);
   const rename=()=>{ const film=Cut.cur().kind==='film'; if(film) UI.go('film'); else if(Devices.shut) Devices.toggle(false); const f=$(film?'f-name':'c-name'); f?.focus(); f?.select(); };
+  const erase=()=>Lanes.removePoint()||Area.remove();
   const pencil=v=>{ if(!Lanes.open.size) Lanes.toggleAll(); Lanes.pencil=v; state(); };
   let bAt=0; addEventListener('keyup',e=>{ if(Cut.on&&e.key.toLowerCase()==='b'&&bAt&&performance.now()-bAt>400) pencil(!Lanes.pencil); if(e.key.toLowerCase()==='b') bAt=0; });   // held down, B draws only for that long
   addEventListener('keydown',e=>{ if(e.key==='Alt'&&Cut.on) e.preventDefault(); });      // Alt is for bending and ignoring the grid, not the browser's menu
@@ -205,9 +206,9 @@ const Timeline = (() => {
     'cs x':Area.cutTime,'cs c':Area.copyTime,'cs v':Area.pasteTime,'cs d':Area.doubleTime,'cs delete':Area.deleteTime,'cs backspace':Area.deleteTime,'c i':Area.addTime,
     'c l':()=>loop(),'cs l':Area.takeLoop,'c t':()=>$('add-track').click(),'ca f':()=>Area.fades(F().bar),'ca backspace':()=>Area.fades(0),'ca delete':()=>Area.fades(0),
     'c delete':()=>wipeLane(),'c backspace':()=>wipeLane(),' ?':()=>Learn.open('start'),'s ?':()=>Learn.open('start'),'c 1':()=>regrid(-1),'c 2':()=>regrid(1),'c 3':()=>{ trip=!trip; draw(); },'c 4':()=>{ snap=!snap; state(); UI.say(snap?'Snap on':'Snap off'); },'c 5':()=>regrid(0),
-    ' delete':Area.remove,' backspace':Area.remove,' a':()=>Lanes.toggleAll(),' b':()=>{ bAt=performance.now(); pencil(!Lanes.pencil); },' u':()=>Lanes.toggle(Cut.cur().track||null),'a u':()=>Lanes.toggleAll(true),
+    ' delete':()=>erase(),' backspace':()=>erase(),' r':()=>Rec.toggle(),' f9':()=>Rec.toggle(),' a':()=>Lanes.toggleAll(),' b':()=>{ bAt=performance.now(); pencil(!Lanes.pencil); },' u':()=>Lanes.toggle(Cut.cur().track||null),'a u':()=>Lanes.toggleAll(true),
     ' z':Area.zoom,' x':Area.unzoom,' w':()=>fit(),' s':Area.solo,' 0':Area.mute,' l':()=>loop(),' f':()=>full(),' home':()=>{ Cut.seek(0); scroller.scrollLeft=0; },
-    ' +':()=>zoom(1.4),' =':()=>zoom(1.4),' -':()=>zoom(1/1.4),' escape':()=>{ if(Area.area){ Area.at(Area.here); } else choose('film'); },
+    ' +':()=>zoom(1.4),' =':()=>zoom(1.4),' -':()=>zoom(1/1.4),' escape':()=>{ if(Lanes.point) Lanes.unpick(); else if(Area.area){ Area.at(Area.here); } else choose('film'); },
     ' arrowleft':()=>Area.nudge(-grid()),' arrowright':()=>Area.nudge(grid()),'s arrowleft':()=>Area.nudge(-grid(),true),'s arrowright':()=>Area.nudge(grid(),true),' arrowup':()=>Area.step(-1),' arrowdown':()=>Area.step(1),
     'cs  ':()=>Cut.place(Cut.T),
   };
@@ -229,8 +230,8 @@ const Timeline = (() => {
     const home=r.kind==='clip'?r.clip.id:who.clip; if(r.kind==='clip') who.clip=r.clip.id; else if(r.kind==='track'&&home&&r.track.clips.some(c=>c.id===home)) opts.unshift(['clip',Cut.byId(home).clip.name]);
     return el('div',{class:'who'},chips('Change',r.kind==='sound'?[['sound',r.clip.name],...opts]:opts,r.kind,v=>{ if(v!=='sound') choose(v,v==='clip'?home:r.track?.id); },'who'));
   }
-  const KEYLIST=()=>[['Ctrl S','Save, with Shift to save as'],['Ctrl O','Open a film'],...Desktop?[['Ctrl N','Start a new film'],['Ctrl Shift R','Export a video'],['Ctrl T','Add a track'],['F11','Whole screen']]:[],['Space','Play from the marker, or stop'],['Shift Space','Carry on from where it stopped'],['Ctrl X, C, V','Cut, copy, paste'],['Ctrl D','Duplicate'],['Delete','Delete what is highlighted'],['Ctrl E','Split'],['Ctrl A','Highlight everything'],['Ctrl L','Loop what is highlighted'],['Ctrl R','Rename'],['Left, right','Nudge, with Shift to highlight more'],['Ctrl drag','Copy a clip'],
-        ['Ctrl Shift D','Duplicate time on every track'],['Ctrl Shift Delete','Delete time on every track'],['Ctrl I','Add empty time'],['A','Show automation'],['U','Automation for one track'],['B','Draw mode, or hold it for a moment'],['Alt drag a line','Bend it. Alt double-click straightens it'],['Alt while dragging','Ignore the grid'],['Shift while dragging','One direction only, and finer'],['Ctrl Delete','Clear a lane'],
+  const KEYLIST=()=>[['Ctrl S','Save, with Shift to save as'],['Ctrl O','Open a film'],...Desktop?[['Ctrl N','Start a new film'],['Ctrl Shift R','Export a video'],['Ctrl T','Add a track'],['F11','Whole screen']]:[],['Space','Play from the marker, or stop'],['Shift Space','Carry on from where it stopped'],['R','Record what you turn'],['Ctrl M','Link knobs and pads'],['Ctrl X, C, V','Cut, copy, paste'],['Ctrl D','Duplicate'],['Delete','Delete what is highlighted'],['Ctrl E','Split'],['Ctrl A','Highlight everything'],['Ctrl L','Loop what is highlighted'],['Ctrl R','Rename'],['Left, right','Nudge, with Shift to highlight more'],['Ctrl drag','Copy a clip'],
+        ['Ctrl Shift D','Duplicate time on every track'],['Ctrl Shift Delete','Delete time on every track'],['Ctrl I','Add empty time'],['A','Show automation'],['U','Automation for one track'],['B','Draw mode, or hold it for a moment'],['Click a line','Add a point. Drag to place it'],['Double-click a point','Take it away, or choose it and press Delete'],['Alt drag a line','Bend it. Alt double-click straightens it'],['Ctrl drag a line','Move the stretch between two points'],['Alt while dragging','Ignore the grid'],['Shift while dragging','One direction only, and finer'],['Ctrl Delete','Clear a lane'],
         ['Ctrl 1, 2','Finer or coarser grid'],['Ctrl 3, 4, 5','Triplets, snap, fixed grid'],['Z, X','Zoom to what is highlighted, and back'],['W','See the whole film'],['Ctrl wheel, + and -','Zoom'],['0','Turn a clip or track off'],['S','Solo a track'],['Ctrl Alt F','Fade in and out'],['F','Full screen'],['Ctrl Z, Y','Undo, redo']];
   V.film=()=>{
     const f=F(), after=()=>UI.draw(), pickOne=(label,k,opts)=>el('div',{class:'pick'},el('span',{},label),chips(label,opts,f[k],v=>{ f[k]=v; Cut.commit(); Cut.resize(); UI.draw(); },'f-'+k));
@@ -246,5 +247,5 @@ const Timeline = (() => {
   // Show a stretch of the film across the whole window.
   function frame(a,b){ ppb=clamp((scroller.clientWidth-HEAD()-30)/Math.max(.25,b-a),.5,400); draw(); scroller.scrollLeft=a*ppb-15; ruler(); }
   const scale=(p,x)=>{ ppb=p; draw(); scroller.scrollLeft=x; ruler(); };
-  return {init,draw,curves,wavePic,lane,head,HEAD,width,beatAt,toGrid,toEdges,grid,under,clipAt,frame,scale,hold,step:e=>snap&&!e?.altKey?grid():0,playhead,state,key,who,choose,fit,full,KEYLIST,pic:pic_,clock,files,get ppb(){return ppb;},get box(){return scroller;}};
+  return {init,draw,curves,wavePic,lane,head,HEAD,width,beatAt,toGrid,toEdges,grid,under,clipAt,frame,scale,hold,step:e=>snap&&!e?.altKey?grid():0,playhead,state,key,who,choose,fit,full,loop,KEYLIST,pic:pic_,clock,files,get ppb(){return ppb;},get box(){return scroller;}};
 })();

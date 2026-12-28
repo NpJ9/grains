@@ -80,5 +80,5 @@ const Files = (() => {
     const s=await D.start(), p=get(); file=p.file?s.last:null; saved=p.file&&!file?'':p.saved||''; if(s.open){ await load(s.open); return true; } if(p.cut&&Splash.skip) await Cut.open(); return false; }
   let was=null; const where=()=>{ if(begun&&!Splash.on&&Cut.on!==was) put({cut:was=Cut.on}); };        // live or the timeline, for next time
   setInterval(()=>{ if(typeof App!=='undefined'&&App.engine){ title(); where(); } },1000); addEventListener('pagehide',where);
-  return {where,save,open,fresh,drop,begin,menu,recent,status,called,put,title,real:D.real,untouched:s=>{ saved=hash(s); put({saved}); },get file(){return file;},get dirty(){return dirty();},get working(){return !!working;}};
+  return {where,save,open,fresh,drop,begin,menu,recent,status,called,title,real:D.real,untouched:s=>{ saved=hash(s); put({saved}); },get file(){return file;},get dirty(){return dirty();},get working(){return !!working;}};
 })();

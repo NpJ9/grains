@@ -242,5 +242,5 @@ const Splash = (() => {
     if(k==='F11') Desktop?.full(); if(!$('splash').classList.contains('open')&&k!=='Tab'&&!e.ctrlKey){ $('splash').classList.add('open'); }
     const L=[...$('splash-in').querySelectorAll('button')], i=L.indexOf(document.activeElement), d={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[k]; if(d&&L.length){ e.preventDefault(); L[(i+d+L.length)%L.length].focus(); } },true);
   function init(){ badge(); tight.addEventListener('change',badge); $('home').onclick=show; $('splash').addEventListener('pointerdown',()=>$('splash').classList.add('open')); addEventListener('resize',resize); }
-  return {init,show,leave,tick,resize,lost(){ slot=null; if(on){ film(); play(); } },get on(){return on;},get choosing(){return choosing;},get skip(){return look.skip;},get look(){return {...look};},pickName,pickLogo,pickSplash,choose};
+  return {init,show,leave,tick,resize,lost(){ slot=null; if(on){ film(); play(); } },get on(){return on;},get skip(){return look.skip;},get look(){return {...look};},pickName,pickLogo,pickSplash,choose};
 })();

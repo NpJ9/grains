@@ -97,7 +97,8 @@ function main() {
       const p = path.normalize(path.join(WEB, decodeURIComponent(u.pathname))); if (!p.startsWith(WEB + path.sep)) return no();
       try { return new Response(await fsp.readFile(p), { headers:{ 'content-type':TYPES[path.extname(p).slice(1)] || 'application/octet-stream', 'content-security-policy':RULES, 'x-content-type-options':'nosniff', ...(app.isPackaged ? {} : { 'cache-control':'no-store' }) } }); } catch { return no(); }
     });
-    const s = session.defaultSession, OK = ['media', 'display-capture', 'fullscreen', 'screen-wake-lock', 'clipboard-sanitized-write'], mine = u => typeof u === 'string' && (u + '/').startsWith(HOME);
+    // midiSysex: Electron asks for this name whenever a page wants MIDI, also when it wants no system messages, as here.
+    const s = session.defaultSession, OK = ['media', 'display-capture', 'fullscreen', 'screen-wake-lock', 'clipboard-sanitized-write', 'midi', 'midiSysex'], mine = u => typeof u === 'string' && (u + '/').startsWith(HOME);
     s.setPermissionRequestHandler((wc, what, go, d) => go(OK.includes(what) && mine(d.requestingUrl || wc?.getURL()) && !(what === 'media' && d.mediaTypes?.includes('video'))));
     s.setPermissionCheckHandler((wc, what, origin) => OK.includes(what) && mine(origin));
     // This computer: the sound Windows is playing, with no window to choose from. A picture has to come with it, so it gets this window's own, which nothing looks at.

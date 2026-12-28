@@ -12,7 +12,7 @@
   <button id="home" aria-label="Start screen" title="Start screen"></button>
   <div id="work"><button id="doc" aria-haspopup="menu"><b></b><span></span><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button><button id="save-now">Save</button></div>
   <div id="modes" role="group" aria-label="Where you are"><button id="t-live">Live</button><button id="timeline">Timeline</button></div>
-  <div id="tools"><button id="help">Learn</button><button id="music">Music</button><button id="full">Full screen</button><button id="t-export">Export</button></div>
+  <div id="tools"><button id="help">Learn</button><button id="music">Music</button><button id="midi" aria-pressed="false" title="Link knobs and pads to controls (Ctrl M)">MIDI</button><button id="full">Full screen</button><button id="t-export">Export</button></div>
 </header>
 <main id="stage">
   <canvas id="screen" aria-label="Moving picture"></canvas>
@@ -24,6 +24,7 @@
     </nav>
   </div>
   <p id="say" role="status"></p>
+  <div id="mapbar" hidden><p aria-live="polite"></p><button>Done</button></div>
 </main>
 <aside id="panel" aria-label="Controls" hidden>
   <header>
@@ -54,12 +55,14 @@
 <script src="js/film.js"></script>
 <script src="js/stills.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/midi.js"></script>
 <script src="js/help.js"></script>
 <script src="js/faces.js"></script>
 <script src="js/sketch.js"></script>
 <script src="js/devices.js"></script>
 <script src="js/learn.js"></script>
 <script src="js/cut.js"></script>
+<script src="js/record.js"></script>
 <script src="js/lanes.js"></script>
 <script src="js/area.js"></script>
 <script src="js/timeline.js"></script>

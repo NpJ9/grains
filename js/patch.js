@@ -44,7 +44,7 @@ function cleanParams(o,specs){
     const l=o?.m?.[s.k];
     if(l&&(!s.opts||s.k==='on')&&/^[a-z0-9]{1,12}$/.test(l.s)) m[s.k]={s:l.s,d:clamp(+l.d||0,-1,1)};
     const c=o?.a?.[s.k];
-    if(Array.isArray(c)){ const pts=c.filter(q=>Array.isArray(q)&&isFinite(q[0])&&isFinite(q[1])).slice(0,2000).map(q=>{ const c=clamp(+q[2]||0,-1,1); return c&&!stepped(s)?[+q[0],clamp(+q[1],s.min,s.max),c]:[+q[0],clamp(+q[1],s.min,s.max)]; }).sort((x,y)=>x[0]-y[0]); if(pts.length) a[s.k]=pts; }
+    if(Array.isArray(c)){ const pts=c.filter(q=>Array.isArray(q)&&isFinite(q[0])&&isFinite(q[1])).slice(0,20000).map(q=>{ const c=clamp(+q[2]||0,-1,1); return c&&!stepped(s)?[+q[0],clamp(+q[1],s.min,s.max),c]:[+q[0],clamp(+q[1],s.min,s.max)]; }).sort((x,y)=>x[0]-y[0]); if(pts.length) a[s.k]=pts; }
   }
   return Object.keys(a).length?{p,m,a}:{p,m};
 }
@@ -53,10 +53,9 @@ const stepped=s=>!!(s.opts||s.step);         // choices jump from one to the nex
 const bend=(f,c)=>c?(1-Math.exp(-10*c*f))/(1-Math.exp(-10*c)):f;
 function curve(pts,x,s){                     // value of a drawn curve at beat x; where two points share a beat it jumps to the later one
   if(x<pts[0][0]) return pts[0][1];
-  if(stepped(s)){ let v=pts[0][1]; for(const p of pts){ if(p[0]>x+1e-6) break; v=p[1]; } return Math.round(v); }
-  for(let i=1;i<pts.length;i++) if(x<pts[i][0]){ const [a,u,c]=pts[i-1],[b,v]=pts[i],f=bend((x-a)/(b-a||1),c);
-    return s.log?Math.exp(Math.log(u)+f*Math.log(v/u)):u+f*(v-u); }
-  return pts.at(-1)[1];
+  const step=stepped(s), y=step?x+1e-6:x; let i=0, j=pts.length; while(i<j){ const m=i+j>>1; pts[m][0]<=y?i=m+1:j=m; }     // i: the first point after x. A recorded curve can have thousands
+  if(step) return Math.round(pts[Math.max(0,i-1)][1]); if(i===pts.length) return pts[i-1][1];
+  const [a,u,c]=pts[i-1],[b,v]=pts[i],f=bend((x-a)/(b-a||1),c); return s.log?Math.exp(Math.log(u)+f*Math.log(v/u)):u+f*(v-u);
 }
 // Work on a list of points. knot puts a point at x without changing the shape, and returns where it is.
 function knot(pts,x,s){
@@ -86,7 +85,10 @@ function cleanRack(r){                       // accepts anything, returns a rack
   return {id:isRackId(r?.id)?r.id:rackId(),name:String(r?.name||'Rack').slice(0,60),on:r?.on!==false,...cleanParams(r,[SWITCH,...RACK_PARAMS]),fx:fx.map(f=>oneFx({...f,on:f.on!==false}))};
 }
 const isUp=(src,k)=>src[k+'up']??((src[k]||0)>.5);
-const running=(f,env)=>f.on&&!(env?.when!==undefined&&f.a?.on&&curve(f.a.on,env.when,SWITCH)<.5)&&!(f.m?.on&&env?.src&&env.move>0&&isUp(env.src,f.m.on.s)===f.m.on.d<0);     // switched on, at this moment as well
+// While the film plays, a control you are turning by hand answers to you and not to its curve: object -> {control: {v, from}}, from in its own beats.
+const HELD=new Map(), heldAt=(o,k,when)=>{ const h=HELD.size&&HELD.get(o)?.[k]; return h&&(when===undefined||when>=h.from-1e-6)?h.v:undefined; };
+const drawnOn=(f,when)=>(heldAt(f,'on',when)??(when!==undefined&&f.a?.on?curve(f.a.on,when,SWITCH):1))>.5;
+const running=(f,env)=>f.on&&drawnOn(f,env?.when)&&!(f.m?.on&&env?.src&&env.move>0&&isUp(env.src,f.m.on.s)===f.m.on.d<0);     // switched on, at this moment as well
 function cleanFx(fx){                       // every effect once, in the order given, and any racks among them
   const seen=new Set(), order=[]; let racks=0;
   for(const f of Array.isArray(fx)?fx:[]){ if(!f) continue;
@@ -111,7 +113,7 @@ const earLink=(o,k)=>o.scene?(SCENES[o.scene].own?null:SCENES[o.scene].ear?.[k]|
 
 // Value of a control right now: where the slider sits, plus whatever moves it.
 function live(o,s,src,env){
-  const drawn=env.when!==undefined&&o.a?.[s.k]; let v=drawn?curve(drawn,env.when,s):o.p[s.k]; const l=o.m[s.k];
+  const drawn=env.when!==undefined&&o.a?.[s.k]; let v=heldAt(o,s.k,env.when)??(drawn?curve(drawn,env.when,s):o.p[s.k]); const l=o.m[s.k];
   if(l&&src){
     const x=(src[l.s]||0)*l.d*env.move*.5;
     if(s.log) v=Math.exp(Math.log(v)+x*Math.log(s.max/s.min)); else v+=x*(s.max-s.min);

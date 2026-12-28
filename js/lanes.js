@@ -1,12 +1,12 @@
 // Automation: lanes under a track where any control can be drawn over time.
-// The mouse follows Ableton Live: click the line to add a point, double-click to add one anywhere, click a point to delete it,
-// drag the background to highlight, drag beside the line to move a stretch, Alt-drag to bend it.
+// The mouse: near the line a faint point shows where a click will add one, and it can be dragged straight on. Click a point to choose it, Delete or a
+// double-click takes it away. Away from the line a click sets the marker, a drag highlights and a double-click adds a point. Alt-drag bends the line, Ctrl-drag moves a stretch.
 // A lane is one control. For a control inside clips, the lane shows it for every clip on the track that has it.
 //   key: {in:'track'|'fx'|'clipfx'|'scene', id, k}   in what, which effect or picture, which control. Inside a rack the id is rack/effect.
 const Lanes = (() => {
   const $=id=>document.getElementById(id), {el,frac,unfrac,show,svg}=UI.kit, NS='http://www.w3.org/2000/svg', H=78, PAD=9, eps=1e-6;
   const open=new Set(), chosen=new Map();    // track ids (or 'film') showing lanes; the control each one is offering
-  let pencil=false, tip=null;
+  let pencil=false, tip=null, hover=null, spot=null, point=null;      // hover: the last movement over a lane. spot: the faint point. point: the chosen one, {id, o, s, b, v}
   const same=(a,b)=>a&&b&&a.in===b.in&&a.id===b.id&&a.k===b.k, idOf=t=>t?.id||'film', find=id=>id==='film'?null:Cut.film.tracks.find(t=>t.id===id);
 
   // ---- which controls there are
@@ -84,12 +84,12 @@ const Lanes = (() => {
       if(q.from>last+.01) wrap.append(el('i',{class:'outside',style:`left:${X(last)}px;width:${X(q.from-last)}px`})); last=Math.max(last,q.to);
       const pts=get(q), d=trace(q).flatMap(z=>z.p).map(([x,y],i)=>`${i?'L':'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
       if(pts) g.append(node('path',{class:'fill',d:`${d}V${H}H${X(q.from)}Z`})); g.append(node('path',{class:pts?'line':'line idle',d}));
-      pts?.forEach((p,i)=>{ const x=p[0]+q.off; if(x<q.from-.01||x>q.to+.01) return; const c=node('g',{class:'dot','data-n':n,'data-i':i,'data-x':x,transform:`translate(${X(x)} ${Yf(frac(s,p[1])).toFixed(1)})`}); c.append(node('circle',{r:9,class:'grab'}),node('circle',{r:4})); g.append(c); });
+      pts?.forEach((p,i)=>{ const x=p[0]+q.off; if(x<q.from-.01||x>q.to+.01) return; const c=node('g',{class:'dot'+(isPoint(q,p)?' chosen':''),'data-n':n,'data-i':i,'data-x':x,transform:`translate(${X(x)} ${Yf(frac(s,p[1])).toFixed(1)})`}); c.append(node('circle',{r:4})); g.append(c); });
     });
     if(last<w) wrap.append(el('i',{class:'outside',style:`left:${X(last)}px;right:0`}));
     wrap.append(el('span',{class:'ends'},el('span',{},words(s,s.max)),el('span',{},words(s,s.min))));
-    if(!fixed&&!list.some(q=>q.o.a?.[s.k])) wrap.append(el('em',{},list.length?'Double-click to add a point':'No clip on this track has this'));
-    wrap.lane={t,key,s,list,id:name(t,key)};
+    if(!fixed&&!list.some(q=>q.o.a?.[s.k])) wrap.append(el('em',{},list.length?'Click the line to add a point':'No clip on this track has this'));
+    wrap.lane={t,key,s,list,id:name(t,key)}; wrap.dataset.i='lane';
     return el('div',{class:'rowt auto'+(fixed?'':' offer'),'data-key':name(t,key)},Timeline.head(false,fixed?[el('div',{class:'what'},el('span',{},partOf(key,t)),el('b',{},s.label)),
       el('button',{class:'x','aria-label':`Clear automation for ${s.label}`,title:'Clear this automation (Ctrl Delete)',onclick:()=>clear(t,key)},svg(16,'M4 4l8 8M12 4l-8 8'))]:el('div',{class:'menus'},menus(t,key))),wrap);
   }
@@ -168,38 +168,55 @@ const Lanes = (() => {
   }
 
   function add(L,q,x,v){ const s=q.s; x=clamp(x,q.from,q.to)-q.off; if(stepped(s)) v=Math.round(v); let i=0; if(!get(q)) (q.o.a??={})[s.k]=[[x,v]]; else { const P=get(q); i=knot(P,x,s); P[i][1]=v; } wake(L,q); return i; }
-  function unpoint(q,i){ const P=get(q); P.splice(i,1); say(null,''); if(!P.length) drop(q); Cut.commit(); UI.draw(); }
+  function unpoint(q,i){ const P=get(q); P.splice(i,1); point=null; say(null,''); if(!P.length) drop(q); Cut.commit(); UI.draw(); }
+  // The chosen point. It is remembered by where it is, because the list it sits in is made afresh by every change.
+  const isPoint=(q,p)=>!!point&&point.o===q.o&&point.s===q.s&&Math.abs(point.b-p[0])<eps&&Math.abs(point.v-p[1])<1e-9*Math.max(1,Math.abs(p[1])), hasPoint=()=>!!point&&Area.here===point.id&&!Area.area&&!!point.o.a?.[point.s.k]?.some(p=>isPoint(point,p));
+  const setPoint=(L,q,b,v)=>{ point=q?{id:L.id,o:q.o,s:q.s,b,v}:null; };
+  const unpick=()=>{ point=null; refresh(); Timeline.state(); };
+  function removePoint(){ if(!hasPoint()) return false; unpoint(point,point.o.a[point.s.k].findIndex(p=>isPoint(point,p))); return true; }
   const done=()=>{ say(null,''); Cut.commit(); UI.draw(); };
 
   // Dragging points. gs: groups of points that move together; ref: the one under the pointer. click runs if the pointer never moved.
-  function haul(e,gs,ref,{click,area}={}){
-    const at=Timeline.beatAt(e), s=ref.q.s; freeze(gs); const g=gs.find(g=>g.q===ref.q), p0=g.was[ref.i], x0=p0[0]+ref.q.off, A=area&&{a:area.a,b:area.b}; let moved=false, wide=false, axis=null, up=0, ly=e.clientY;
+  function haul(e,L,gs,ref,{click,area}={}){
+    const at=Timeline.beatAt(e), s=ref.q.s; freeze(gs); const g=gs.find(g=>g.q===ref.q), p0=g.was[ref.i], x0=p0[0]+ref.q.off, A=area&&{a:area.a,b:area.b}; let moved=false, wide=false, axis=null, up=0, ly=e.clientY, end=[p0[0],p0[1]];
     say(e,read(s,x0,p0[1]));
-    Timeline.hold(m=>{ const px=m.clientX-e.clientX, py=m.clientY-e.clientY; if(!moved&&Math.abs(px)<3&&Math.abs(py)<3) return; moved=true;
+    Timeline.hold(m=>{ const px=m.clientX-e.clientX, py=m.clientY-e.clientY; if(!moved&&Math.abs(px)<4&&Math.abs(py)<4) return; moved=true;
       if(!m.shiftKey) axis=null; else if(!axis&&Math.max(Math.abs(px),Math.abs(py))>4) axis=Math.abs(px)>Math.abs(py)?'x':'y';
       up+=(ly-m.clientY)/(H-PAD*2)*(m.shiftKey?.25:1); ly=m.clientY; if(Math.abs(px)>4) wide=true;
       const dx=room(gs,axis==='y'||!wide?0:snapTo(x0+Timeline.beatAt(m)-at,ref.q,m,g)-x0), df=axis==='x'?0:up; gs.forEach(g=>shift(g,dx,df));
-      if(A) Area.set(A.a+dx,A.b+dx); say(m,read(s,x0+dx,df?fit(s,frac(s,p0[1])+df):p0[1])); Cut.touch(); },
-      ()=>{ settle(gs); if(moved||!click) done(); else click(); });
+      end=[p0[0]+dx,df?fit(s,frac(s,p0[1])+df):p0[1]]; if(A) Area.set(A.a+dx,A.b+dx); say(m,read(s,x0+dx,end[1])); Cut.touch(); },
+      ()=>{ settle(gs); if(gs.length===1&&g.move.size===1) setPoint(L,ref.q,...end); if(moved||!click) done(); else click(); });
   }
-  let fresh=-1e9;                            // when a point was last added, so that the second click of a double-click does not delete it
+  // What is under the pointer. Moving over a lane and pressing on it both ask here, so what is shown is what a press will do.
+  //   kind: dot (a point), line (add one here), lift (the same, inside a highlight that can be dragged), bend, stretch, draw, time (marker and highlighting) or none
+  const REACH=12;
+  function hit(L,box,e,plain){
+    const at=Timeline.beatAt(e), y=e.clientY-box.top, x=at*Timeline.ppb, q=spanAt(L,at), s=L.s, A=Area.on(L.id), within=!!A&&at>=A.a-eps&&at<=A.b+eps, z={at,q,A,within,kind:q?'time':'none'};
+    if(pencil&&!plain) return {...z,kind:q?'draw':'none'};
+    let d=e.pointerType==='touch'?20:11, dot=null; for(const q of L.list) (get(q)||[]).forEach((p,i)=>{ const b=p[0]+q.off; if(b<q.from-.01||b>q.to+.01) return; const f=Math.hypot(b*Timeline.ppb-x,Yf(frac(s,p[1]))-y); if(f<d){ d=f; dot={q,i}; } });
+    if(dot) return {...z,...dot,kind:'dot'};
+    const h=nearest(L,x,y), P=h.q&&get(h.q); if(h.d>14) return z;
+    if(e.altKey&&P&&!stepped(s)&&h.i>0&&h.i<P.length) return {...z,q:h.q,i:h.i,kind:'bend'};
+    if((e.ctrlKey||e.metaKey)&&P) return {...z,q:h.q,i:h.i,kind:'stretch'};
+    if(e.shiftKey||h.d>REACH) return z;
+    // On the grid if that is close by. Not on top of a point that is there already, and not far up or down a steep line.
+    const own_=clamp(at,h.q.from,h.q.to), snap=Timeline.step(e)?clamp(Timeline.toGrid(at),h.q.from,h.q.to):own_, px=b=>b*Timeline.ppb, taken=(P||[]).some(p=>Math.abs(px(p[0]+h.q.off-snap))<3), b=taken||Math.abs(px(snap)-x)>8||Math.abs(Yf(frac(s,value(h.q,snap)))-y)>REACH+4?own_:snap;
+    return {...z,q:h.q,i:h.i,b,v:value(h.q,b),kind:within&&P?'lift':'line'};
+  }
+  let fresh=-1e9;                            // when a point was last added, so that the second click of a double-click does not take it away
   function down(e,lane,twice){
-    e.preventDefault(); document.activeElement?.blur?.(); const L=lane.lane, s=L.s, box=lane.getBoundingClientRect(), y=e.clientY-box.top, val=m=>V(s,m.clientY-box.top), at=Timeline.beatAt(e), dot=e.target.closest('.dot'), A=Area.on(L.id), hnd=e.target.closest('.hnd');
-    if(hnd) return warp(e,L,A,hnd.dataset.h); const within=A&&at>=A.a-eps&&at<=A.b+eps, q0=spanAt(L,at);
-    if(pencil){ const q=q0; if(!q) return; Area.at(L.id); own(q); wake(L,q); let was=null, wv=0; const go=m=>{ const b=clamp(Timeline.beatAt(m),q.from,q.to), v=val(m); stroke(q,was??b,was===null?v:wv,b,v,m); was=b; wv=v; say(m,read(s,b,v)); Cut.touch(); }; go(e); return Timeline.hold(go,done); }
-    if(dot){ const q=L.list[+dot.dataset.n], i=+dot.dataset.i, x=get(q)[i][0]+q.off, many=A&&x>=A.a-eps&&x<=A.b+eps; Area.at(L.id,many);
-      return haul(e,many?Area.lanes().flatMap(l=>inside(l,A)):[{q,move:new Set([i])}],{q,i},{area:many&&A,click:()=>{ if(twice&&e.timeStamp-fresh<700) return done(); unpoint(q,i); }}); }
-    const h=nearest(L,at*Timeline.ppb,y), P=h.q&&get(h.q);
-    if(e.altKey&&h.d<14&&P&&!stepped(s)&&h.i>0&&h.i<P.length){     // bend
-      const p=P[h.i-1], z=P[h.i], c0=p[2]||0, way=z[1]>=p[1]?1:-1, set=c=>{ if(Math.abs(c)<.02) p.length=2; else p[2]=c; }; if(twice){ set(0); return done(); }
-      let moved=false; return Timeline.hold(m=>{ const dy=e.clientY-m.clientY; if(!moved&&Math.abs(dy)<3) return; moved=true; set(clamp(c0+way*dy/(H-PAD*2)*(m.shiftKey?.4:1.2),-1,1)); say(m,z[1]===p[1]?'This stretch is level, so it cannot bend':p[2]?`Curve ${Math.round((p[2])*100)}%`:'Straight'); Cut.touch(); },()=>{ if(moved) done(); }); }
-    const line=h.d<=4.5&&!e.shiftKey, beside=P&&(h.d<=10&&!e.shiftKey||h.d<=4.5);
-    if(within&&P&&(line||beside)&&!twice){   // the line inside a highlighted area moves all of it
-      Area.at(L.id,true); let gs=null; const put_=()=>{ gs=Area.lanes().flatMap(l=>cutOut(l,A)); const g=gs.find(g=>g.q===h.q)||gs[0]; return [gs,{q:g.q,i:[...g.move][0]}]; };
-      const [all,ref]=put_(); return haul(e,all,ref,{area:A,click:()=>{ if(line){ add(L,h.q,snapTo(at,h.q,e),value(h.q,at)); fresh=e.timeStamp; } done(); }}); }
-    if(line||twice){ const q=line?h.q:q0; if(!q) return; Area.at(L.id); const x=clamp(snapTo(at,q,e),q.from,q.to), i=add(L,q,x,line&&!twice?value(q,x):val(e)); fresh=e.timeStamp; Cut.touch(); return haul(e,[{q,move:new Set([i])}],{q,i}); }
-    if(beside){ const q=h.q, ends=[h.i-1,h.i].filter(i=>i>=0&&i<P.length); Area.at(L.id);
-      return haul(e,[{q,move:new Set(ends)}],{q,i:ends[0]},{click:()=>{ say(null,''); Area.pick(L.id,h.i>0?P[h.i-1][0]+q.off:q.from,h.i<P.length?P[h.i][0]+q.off:q.to); }}); }
+    e.preventDefault(); document.activeElement?.blur?.(); showSpot(null); const L=lane.lane, s=L.s, box=lane.getBoundingClientRect(), val=m=>V(s,m.clientY-box.top), hnd=e.target.closest('.hnd'); if(hnd) return warp(e,L,Area.on(L.id),hnd.dataset.h);
+    const {kind,at,q,i,A,within,b,v}=hit(L,box,e), P=q&&get(q); if(kind!=='dot') point=null;
+    if(kind==='draw'){ Area.at(L.id); own(q); wake(L,q); let was=null, wv=0; const go=m=>{ const b=clamp(Timeline.beatAt(m),q.from,q.to), v=val(m); stroke(q,was??b,was===null?v:wv,b,v,m); was=b; wv=v; say(m,read(s,b,v)); Cut.touch(); }; go(e); return Timeline.hold(go,done); }
+    if(kind==='dot'){ const x=P[i][0]+q.off, many=A&&x>=A.a-eps&&x<=A.b+eps; Area.at(L.id,many);
+      return haul(e,L,many?Area.lanes().flatMap(l=>inside(l,A)):[{q,move:new Set([i])}],{q,i},{area:many&&A,click:()=>{ if(twice&&e.timeStamp-fresh>700) return unpoint(q,i); say(null,''); Area.at(L.id); setPoint(L,q,P[i][0],P[i][1]); if(e.timeStamp-fresh<=700) return done(); refresh(); Timeline.state(); }}); }
+    if(kind==='bend'){ const p=P[i-1], z=P[i], c0=p[2]||0, way=z[1]>=p[1]?1:-1, set=c=>{ if(Math.abs(c)<.02) p.length=2; else p[2]=c; }; if(twice){ set(0); return done(); }
+      let moved=false; return Timeline.hold(m=>{ const dy=e.clientY-m.clientY; if(!moved&&Math.abs(dy)<3) return; moved=true; set(clamp(c0+way*dy/(H-PAD*2)*(m.shiftKey?.4:1.2),-1,1)); say(m,z[1]===p[1]?'This stretch is level, so it cannot bend':p[2]?`Curve ${Math.round((p[2])*100)}%`:'Straight'); Cut.touch(); },()=>{ if(moved) done(); else say(null,''); }); }
+    if(kind==='stretch'){ const ends=[i-1,i].filter(i=>i>=0&&i<P.length); Area.at(L.id); return haul(e,L,[{q,move:new Set(ends)}],{q,i:ends[0]},{click:()=>say(null,'')}); }
+    if(kind==='lift'&&!twice){               // the line inside a highlighted area moves all of it
+      Area.at(L.id,true); const was=Area.lanes().flatMap(l=>l.list).filter(get).map(q=>[q,get(q).map(p=>[...p])]), gs=Area.lanes().flatMap(l=>cutOut(l,A)), g=gs.find(g=>g.q===q)||gs[0];
+      return haul(e,L,gs,{q:g.q,i:[...g.move][0]},{area:A,click:()=>{ was.forEach(([q,p])=>q.o.a[q.s.k]=p); add(L,q,b,v); fresh=e.timeStamp; done(); }}); }
+    const line=kind==='line'||kind==='lift'; if(line||twice&&kind==='time'){ Area.at(L.id); const i=add(L,q,line?b:clamp(snapTo(at,q,e),q.from,q.to),line?v:val(e)); fresh=e.timeStamp; Cut.touch(); return haul(e,L,[{q,move:new Set([i])}],{q,i}); }
     Area.sweep(e,L.id);
   }
   function stroke(q,a,va,b,vb,m){            // Draw mode: one step per grid square, or freehand with the grid off
@@ -223,20 +240,28 @@ const Lanes = (() => {
       while(i<P.length-2){ let j=i+1; if(ok(P[i])&&!P[i][2]) for(let k=i+2;k<P.length&&ok(P[k])&&!P[k-1][2]&&P[k][0]-P[i][0]>eps;k++){ let fine=true; for(let n=i+1;n<k&&fine;n++) fine=Math.abs(P[k][0]-P[k-1][0])>eps&&Math.abs(P[n][0]-P[n-1][0])>eps&&(stepped(q.s)?P[n][1]===P[i][1]:Math.abs(F(P[i])+(F(P[k])-F(P[i]))*(P[n][0]-P[i][0])/(P[k][0]-P[i][0])-F(P[n]))<.012); if(!fine) break; j=k; } P.splice(i+1,j-i-1); i++; } }
     done(); }
 
-  function over(e){ const lane=e.target.closest?.('.curve'); if(!lane?.lane||e.buttons) return lane||e.buttons?0:tip&&say(e,''); const L=lane.lane, b=Timeline.beatAt(e), q=spanAt(L,b), dot=e.target.closest('.dot'); if(e.target.closest('.hnd')){ lane.style.cursor=''; return say(e,''); } if(!q){ lane.style.cursor='default'; return say(e,''); }
-    const h=nearest(L,b*Timeline.ppb,e.clientY-lane.getBoundingClientRect().top), P=h.q&&get(h.q); lane.style.cursor=pencil?'cell':dot?'pointer':e.altKey&&h.d<14&&P?'ns-resize':h.d<=4.5&&!e.shiftKey?'copy':P&&h.d<=10?'move':'text';
-    lane.classList.toggle('bending',e.altKey&&h.d<14); if(dot){ const z=L.list[+dot.dataset.n], p=get(z)[+dot.dataset.i]; say(e,read(L.s,p[0]+z.off,p[1])); } else if(pencil||h.d<=10) say(e,read(L.s,b,value(q,b))); else say(e,''); }
+  // The faint point that shows where a click will add one.
+  function showSpot(lane,x,y){ if(!lane){ if(spot) spot.hidden=true; return; } spot??=el('i',{class:'spot'}); spot.hidden=false; spot.style.left=x+'px'; spot.style.top=y+'px'; if(spot.parentNode!==lane) lane.append(spot); }
+  const CURSOR={none:'default',draw:'cell',dot:'grab',line:'pointer',lift:'pointer',bend:'ns-resize',stretch:'move',time:'text'};
+  function leave(){ hover=null; showSpot(null); say(null,''); $('dock').querySelector('.dot.near')?.classList.remove('near'); }
+  function over(e){
+    const lane=e.target.closest?.('.curve'); if(e.buttons) return; if(!lane?.lane||e.target.closest('.hnd')) return hover&&leave(); const L=lane.lane, box=lane.getBoundingClientRect(), z=hit(L,box,e), {kind,q}=z; hover=e;
+    lane.style.cursor=CURSOR[kind]; lane.classList.toggle('bending',kind==='bend'||kind==='stretch'); lane.querySelector('.dot.near')?.classList.remove('near'); const add_=kind==='line'||kind==='lift'; showSpot(add_?lane:null,z.b*Timeline.ppb,add_?Yf(frac(L.s,z.v)):0);
+    if(kind==='dot'){ const p=get(q)[z.i]; lane.querySelector(`.dot[data-n="${L.list.indexOf(q)}"][data-i="${z.i}"]`)?.classList.add('near'); say(e,read(L.s,p[0]+q.off,p[1])); }
+    else say(e,add_?read(L.s,z.b,z.v):kind==='draw'?read(L.s,z.at,value(q,z.at)):kind==='bend'?'Drag to bend':kind==='stretch'?'Drag to move this stretch':''); }
+  // Alt, Ctrl and Shift change what a press does, so pressing one of them looks again.
+  for(const n of ['keydown','keyup']) addEventListener(n,e=>{ if(!hover||e.repeat||!/^(Alt|Control|Shift|Meta)$/.test(e.key)) return; const {clientX,clientY,pointerType}=hover, target=document.elementFromPoint(clientX,clientY); if(target) over({target,clientX,clientY,pointerType,buttons:0,altKey:e.altKey,ctrlKey:e.ctrlKey,metaKey:e.metaKey,shiftKey:e.shiftKey}); });
   function menu(e,lane){                     // right-click
-    const L=lane.lane, dot=e.target.closest('.dot'), b=Timeline.beatAt(e), q=dot?L.list[+dot.dataset.n]:spanAt(L,b), s=L.s, items=[], X=e.clientX, Y=e.clientY; let A=Area.on(L.id);
-    if(dot){ const i=+dot.dataset.i, p=get(q)[i], set=v=>{ get(q)[i][1]=stepped(s)?Math.round(v):v; done(); };
+    const L=lane.lane, on=hit(L,lane.getBoundingClientRect(),e,true), dot=on.kind==='dot', b=on.at, q=dot?on.q:spanAt(L,b), s=L.s, items=[], X=e.clientX, Y=e.clientY; let A=Area.on(L.id);
+    if(dot){ const i=on.i, p=get(q)[i], set=v=>{ get(q)[i][1]=stepped(s)?Math.round(v):v; done(); };
       if(s.opts) items.push(...(s.opts.length<=9?s.opts.map((n,k)=>[n,()=>set(k),k===p[1]]).slice(s.from||0):[]));
       else items.push(['Edit value',()=>UI.ask(X,Y,s.label,show(s,p[1]),t=>{ const v=parseFloat(t.replace(',','.')); if(isFinite(v)) set(clamp(v,s.min,s.max)); })],['Back to the usual setting',()=>set(s.def)]);
-      items.push(['Delete this point',()=>unpoint(q,i),false,'Click']); return items; }
+      items.push(['Delete this point',()=>unpoint(q,i),false,'Double-click']); return items; }
     if(A&&b>=A.a&&b<=A.b) items.push(...Area.menu(),['Simplify',()=>simplify(L,A)]); else { if(!q) return []; Area.at(L.id); Cut.place(Timeline.toEdges(b,null,e)); A=null; items.push(['Add a point here',()=>{ add(L,q,b,value(q,b)); done(); },false,'Double-click'],['Paste',Area.paste,!Area.full,'Ctrl V']); }
     const g=Math.max(Timeline.grid(),.25), a=A?A.a:Math.floor(b/g+eps)*g, z=A?A.b:a+g; if(!stepped(s)) items.push(...SHAPE.map(([n,p])=>['Draw: '+n.toLowerCase(),()=>shape(L,a,z,p)]));
-    if(L.list.some(get)) items.push(['Clear all of this automation',()=>clear(L.t,L.key),false,'Ctrl Delete']); return items; }
+    if(L.list.some(get)) items.push(['Clear all of this automation',()=>clear(L.t,L.key),false,'Ctrl Delete']); if(q) items.push(...Midi.items(q.o,s.k)); return items; }
   // Automation that belongs to tracks and the whole film, for commands that open or close gaps in time.
   const wide=()=>[...Cut.film.tracks,null].flatMap(t=>drawn(t).filter(k=>k.in==='track'||k.in==='fx').map(k=>({t,key:k,q:spans(k,t)[0]})));
-  return {rows,refresh,down,over,menu,take,give,wipe,slide,wide,put,own,clear,spans,toggle,toggleAll,automate,touched,isOpen,marked,open,
-    has:(o,k)=>!!o.a?.[k],leave:()=>tip&&say(null,''),get pencil(){return pencil;},set pencil(v){ pencil=v; $('dock').classList.toggle('pencil',v); }};
+  return {refresh,keyFor,fxAt,specOf,partOf,down,over,menu,take,give,wipe,slide,wide,put,clear,spans,toggle,toggleAll,automate,touched,isOpen,marked,open,leave,removePoint,unpick,get point(){return hasPoint();},
+    get pencil(){return pencil;},set pencil(v){ pencil=v; $('dock').classList.toggle('pencil',v); }};
 })();

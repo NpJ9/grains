@@ -51,6 +51,8 @@ Press Timeline. Reels, single pictures, and your own videos, photos and songs go
 - `js/tempo.js` finds a song's tempo and where its bars begin. `lay` and `align` in `cut.js` then put the song on the grid
 - `js/timeline.js` tracks, clips, toolbar and the panel's timeline views
 - `js/lanes.js` automation: lanes under a track where any control is drawn over time
+- `js/record.js` recording: what is turned while the film plays becomes automation
+- `js/midi.js` MIDI devices: linking knobs and pads to controls, and what they do when they move
 - `js/area.js` highlighted time, the marker, copy and paste, and the commands behind the keys
 - `js/export.js` draws every frame in full and encodes it. Your own videos are decoded picture by picture for this (`reader` in `cut.js`), because a `<video>` can hand over a late frame when the computer is busy
 - `js/vendor/mediabunny.min.js` third-party MP4 writer (mediabunny 1.66.8, MPL-2.0), loaded only when exporting
@@ -68,7 +70,11 @@ Times are in beats, except how far into a sound file a clip starts, which is in 
 **Songs and the grid:** the first song dropped in sets the tempo of the film, and its first beat goes on a bar line, so clips that snap to the grid land on the beat. Silence before the first beat is trimmed.
 Click the song for the Beat device: Half, Double, Beat earlier, Beat later, and Bar starts at marker (Live's Set 1.1.1 Here). Later songs keep the film's tempo unless you press Use its tempo.
 
-**Automation:** press A, or U for one track. Click the line to add a point, or double-click anywhere. Click a point to delete it. Drag just beside the line to move a stretch, Alt-drag to bend it,
+**MIDI:** press MIDI at the top (Ctrl M), click a control, move a knob or press a pad. Or right-click any control. Links in Live and to buttons stay in the app and work in every preset; links on the timeline are saved in the film. Chrome, Edge and the desktop app can do this.
+
+**Recording:** press the red button on the timeline, or R, and turn anything while the film plays, by mouse or MIDI. A take writes over what was there from the moment you touch a control, and is one step to undo.
+
+**Automation:** press A, or U for one track. Near the line a faint point shows where a click will add one; press and drag to place it in one go. Away from the line a drag highlights and a double-click adds a point. Click a point to choose it, then Delete, or double-click it to remove it. Ctrl-drag the line to move a stretch, Alt-drag to bend it,
 Alt double-click to straighten it. Drag the background to highlight, then copy, paste or duplicate it, also onto a different control. The small squares round a highlight stretch, squash and tilt it. Right-click for shapes and exact values.
 Automation on a clip moves with the clip; on a track or the whole film it stays put, like Live with Lock Envelopes on. The Ctrl Shift commands (duplicate, delete, copy time) move all of it.
 

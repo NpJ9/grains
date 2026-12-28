@@ -13,7 +13,7 @@ const Devices = (() => {
   const path=(c,d)=>{ const p=document.createElementNS(NS,'path'); p.setAttribute('class',c); p.setAttribute('d',d); p.setAttribute('pathLength',100); return p; };
   const span=(p,a,b)=>p.setAttribute('stroke-dasharray',`0 ${(a*100).toFixed(1)} ${((b-a)*100).toFixed(1)} 200`);
   const parts=[path('tr',ARC(16)),path('va',ARC(16)),path('mo',ARC(20.5)),path('ne','M22 18V9')], blankDial=document.createElementNS(NS,'svg'); blankDial.setAttribute('viewBox','0 0 44 40'); blankDial.setAttribute('aria-hidden','true'); blankDial.append(...parts);
-  function dial(id,s,get,set,x={}){           // x: help, after, press, menu, mark (what is moving it), label
+  function dial(id,s,get,set,x={}){           // x: at (what it changes: [object, control]), help, after, press, menu, mark (what is moving it), label
     const pic=blankDial.cloneNode(true), [,va,mo,ne]=pic.children, lo=s.log?Math.log(s.min):s.min, hi=s.log?Math.log(s.max):s.max, P=v=>s.log?Math.log(v):v, words=x.help&&Help.get(x.help);
     const home=s.log||s.min<0&&s.max>0?frac(s,s.log?s.def:0):0, out=el('output',{for:id,title:'Click to type a value'});
     const inp=el('input',{type:'range',id,min:lo,max:hi,step:s.step||'any','aria-label':x.label,'aria-description':words?.d,oninput:e=>{ put(s.log?Math.exp(+e.target.value):+e.target.value); },onchange:()=>done(),ondblclick:()=>{ put(s.def); done(); },
@@ -34,13 +34,17 @@ const Devices = (() => {
       box.addEventListener('pointermove',move); box.addEventListener('pointerup',up); box.addEventListener('pointercancel',up); });
     box.addEventListener('dblclick',()=>{ put(s.def); done(); }); out.addEventListener('click',()=>type());
     if(x.menu) root.addEventListener('contextmenu',e=>{ e.preventDefault(); e.stopPropagation(); UI.menu(e.clientX,e.clientY,x.menu()); });
-    if(x.link) box.after(x.link); sync(x.mark?.()); root.tell=tell; return root;
+    if(x.link) box.after(x.link); sync(x.mark?.()); root.tell=tell; return x.at?Midi.tag(root,...x.at):root;
   }
-  const choice=(id,label,opts,cur,go,help)=>el('div',{class:'choice','data-i':help},el('label',{for:id},label),el('select',{id,'aria-description':help&&Help.get(help)?.d,onchange:e=>go(+e.target.value)},opts.map(([v,t])=>el('option',{value:v,selected:v===cur},t))));
+  function choice(id,label,opts,cur,go,help,get){      // get: where it stands now, if that can change by itself
+    const pick=el('select',{id,'aria-description':help&&Help.get(help)?.d,onchange:e=>go(+e.target.value)},opts.map(([v,t])=>el('option',{value:v,selected:v===cur},t))), root=el('div',{class:'choice','data-i':help},el('label',{for:id},label),pick);
+    if(get) root.tell=()=>{ const v=String(Math.round(get())); if(pick.value!==v) pick.value=v; }; return root; }
 
   // Palettes are chosen by eye: a strip of the colours, and a list of them all.
   const swatch=(s,i)=>el('i',{style:`background:linear-gradient(90deg,${s.swatch[i].map((c,n)=>`${c} ${n*25}% ${n*25+25}%`).join()})`});
-  const palette=(id,s,cur,go,help)=>el('div',{class:'choice','data-i':help},el('label',{for:id},s.label),el('button',{class:'swatch',id,'aria-haspopup':'menu','aria-label':`${s.label}: ${s.opts[cur]}`,onclick:e=>{ const r=e.currentTarget.getBoundingClientRect(); UI.menu(r.left,r.bottom,s.opts.map((t,i)=>[el('span',{class:'swatch'},swatch(s,i),t),()=>{ go(i); $(id)?.focus({preventScroll:true}); },false,i===cur?'Now':'']).slice(s.from||0)); }},swatch(s,cur),el('span',{},s.opts[cur])));
+  function palette(id,s,go,help,get){
+    let cur=-1; const b=el('button',{class:'swatch',id,'aria-haspopup':'menu',onclick:()=>{ const r=b.getBoundingClientRect(); UI.menu(r.left,r.bottom,s.opts.map((t,i)=>[el('span',{class:'swatch'},swatch(s,i),t),()=>{ go(i); $(id)?.focus({preventScroll:true}); },false,i===cur?'Now':'']).slice(s.from||0)); }}), root=el('div',{class:'choice','data-i':help},el('label',{for:id},s.label),b);
+    root.tell=()=>{ const v=Math.round(get()); if(v===cur) return; cur=v; b.replaceChildren(swatch(s,v),el('span',{},s.opts[v])); b.setAttribute('aria-label',`${s.label}: ${s.opts[v]}`); }; root.tell(); return root; }
 
   // Which way a source pushes: a drawn mover goes one way from where the dial is set, everything else to both sides.
   const moverOf=q=>cx().patch.movers[/^m(\d+)$/.exec(q||'')?.[1]-1], oneWay=q=>moverOf(q)?.shape===DRAWN, whole=s=>s===MIX||s===RACK_PARAMS[0];
@@ -57,28 +61,30 @@ const Devices = (() => {
   // A control of a picture, effect, rack, track or film: it can also be moved by a mover or the music, or drawn on the timeline.
   function control(o,s,uid,help,moved){
     const id=`${uid}-${s.k}`, drawn=()=>Cut.on?o.a?.[s.k]:null, when=()=>{ const r=Cut.cur(), c=r.kind==='clip'?r.clip:null, x=cx().env.when; return c?clamp(x,c.lead,c.lead+c.len):x; };
-    const get=()=>drawn()?curve(drawn(),when(),s):o.p[s.k], set=v=>drawn()?Cut.point(o,s,when(),v):o.p[s.k]=v, link=()=>o.m[s.k];
-    const items=()=>[...(Cut.on?[[drawn()?'Show its automation':'Automate this',()=>Lanes.automate(o,s.k)],...(drawn()?[['Clear its automation',()=>{ Cut.dropCurve(o,s.k); UI.draw(); }]]:[])]:[]),...(s.opts?[]:[['Let something move it',()=>open()]]),['Back to the usual setting',()=>{ if(!drawn()) o.p[s.k]=s.def; change(); },!!drawn()],...(link()?[['Stop it moving',()=>{ delete o.m[s.k]; popped=null; change(); }]]:[])];
-    if(s.opts){ const go=v=>{ set(v); change(); }, c=s.swatch?palette(id,s,Math.round(get()),go,help):choice(id,s.label,s.opts.map((t,i)=>[i,t]).slice(s.from||0),get(),go,help); c.addEventListener('contextmenu',e=>{ e.preventDefault(); e.stopPropagation(); UI.menu(e.clientX,e.clientY,items()); }); if(drawn()) c.classList.add('auto'); return c; }
+    const get=()=>(HELD.size?heldAt(o,s.k,when()):undefined)??(drawn()?curve(drawn(),when(),s):o.p[s.k]), set=v=>{ if(Cut.on) Cut.turn(o,s,v); else o.p[s.k]=v; }, link=()=>o.m[s.k];
+    const items=()=>[...(Cut.on?[[drawn()?'Show its automation':'Automate this',()=>Lanes.automate(o,s.k)],...(drawn()?[['Clear its automation',()=>{ Cut.dropCurve(o,s.k); UI.draw(); }]]:[])]:[]),...(s.opts?[]:[['Let something move it',()=>open()]]),['Back to the usual setting',()=>{ if(!drawn()) o.p[s.k]=s.def; change(); },!!drawn()],...(link()?[['Stop it moving',()=>{ delete o.m[s.k]; popped=null; change(); }]]:[]),...Midi.items(o,s.k)];
+    if(s.opts){ const go=v=>{ set(v); change(); }, c=Midi.tag(s.swatch?palette(id,s,go,help,get):choice(id,s.label,s.opts.map((t,i)=>[i,t]).slice(s.from||0),get(),go,help,get),o,s.k); if(Cut.on) ticks.push([c,c.tell]); c.addEventListener('contextmenu',e=>{ e.preventDefault(); e.stopPropagation(); UI.menu(e.clientX,e.clientY,items()); }); if(drawn()) c.classList.add('auto'); return c; }
     const auto=()=>!link()&&cx().env.react>0&&typeof earLink==='function'&&earLink(o,s.k);
     const mark=()=>{ const l=link(), a=!l&&auto(); if(!l?.d&&!a) return null; const {src,env}=cx(), f=frac(s,get()), h=l?Math.abs(l.d)*env.move*.5:0, one=l&&oneWay(l.s), now=clamp(frac(s,live(o,s.age?{...s,age:0}:s,src,env)),0,1); return one?[clamp(l.d<0?f-2*h:f,0,1),clamp(l.d<0?f:f+2*h,0,1),now]:[clamp(f-h,0,1),clamp(f+h,0,1),now]; };
     const open=()=>{ if(!link()&&!Cut.on&&!whole(s)){ o.m[s.k]={s:'m1',d:.25}; App.commit(); } popped=id; UI.draw(); };
-    const k=dial(id,s,get,set,{help,mark,moved,menu:items,press:()=>{ if(Cut.on) Lanes.touched(o,s.k); },cls:(link()||auto()?' moved':'')+(drawn()?' auto':''),
+    const k=dial(id,s,get,set,{at:[o,s.k],help,mark,moved,menu:items,press:()=>{ if(Cut.on) Lanes.touched(o,s.k); },cls:(link()||auto()?' moved':'')+(drawn()?' auto':''),
       link:el('button',{class:'link'+(link()||drawn()?' on':''),id:id+'-link','aria-expanded':'false','aria-label':`Movement for ${s.label}`,'data-i':'link',onclick:()=>{ if(popped===id){ popped=null; UI.draw(); } else open(); }},svg(20,'M1 8C4 -1 7 -1 10 8S16 17 19 8'))});
-    if(link()||drawn()||auto()) ticks.push([k,()=>k.tell()]); k.take=q=>{ connect(o,s,q); change(); };
+    if(Cut.on||link()||auto()) ticks.push([k,()=>k.tell()]); k.take=q=>{ connect(o,s,q); change(); };
     pops[id]=()=>{ const dep=S('d','Depth',-1,1,.25,{fmt:v=>Math.round(v*100)+'%'}), d=link()?UI.kit.slider(id+'-depth',dep,()=>link()?.d??0,v=>{ if(link()) link().d=v; k.tell(); }):null;
       return [el('h3',{},`What moves ${s.label}`),...chooser(o,s,id),
         d?el('div',{class:'row plain','data-i':'depth'},el('label',{for:id+'-depth'},'Depth'),el('div',{class:'sl'},d.inp),d.out):null,
         Cut.on?el('button',{class:'btn',id:id+'-draw',onclick:()=>{ if(drawn()) Cut.dropCurve(o,s.k); else{ popped=null; Lanes.automate(o,s.k); } UI.draw(); }},drawn()?'Clear its automation':'Automate on the timeline'):null]; };
     return k;
   }
+  // Switching something on or off by hand. While recording it is written down; otherwise it is simply on or off.
+  const flips=o=>()=>{ if(Cut.on&&Cut.playing&&Rec.on) Cut.turn(o,SWITCH,running(o,cx().env)?0:1); else o.on=!o.on; stay(o); change(); }, stay=o=>kept.add(o);
   // On or off as a control of its own, so that it can be drawn on the timeline or switched by a mover.
   function gate(o,uid,name,flip){
-    const id=uid+'-gate', s=SWITCH, drawn=()=>Cut.on?o.a?.on:null, link=()=>o.m.on, when=()=>{ const r=Cut.cur(), c=r.kind==='clip'?r.clip:null, x=cx().env.when; return c?clamp(x,c.lead,c.lead+c.len):x; }, isOn=()=>running(o,cx().env), open=()=>{ popped=id; UI.draw(); };
-    const lamp=el('button',{class:'lamp',id,role:'switch','aria-label':name+' on or off',onclick:()=>{ if(drawn()&&o.on){ Cut.point(o,s,when(),isOn()?0:1); change(); } else flip(); }}), out=el('output',{for:id});
+    const id=uid+'-gate', s=SWITCH, drawn=()=>Cut.on?o.a?.on:null, link=()=>o.m.on, isOn=()=>running(o,cx().env), open=()=>{ popped=id; UI.draw(); };
+    const lamp=el('button',{class:'lamp',id,role:'switch','aria-label':name+' on or off',onclick:()=>{ if(drawn()&&o.on){ Cut.turn(o,s,isOn()?0:1); change(); } else flip(); }}), out=el('output',{for:id});
     const root=el('div',{class:'knob gate'+(link()?' moved':'')+(drawn()?' auto':''),'data-i':'gate'},el('label',{for:id},'On / off'),el('div',{class:'dial'},lamp),out,el('button',{class:'link'+(link()||drawn()?' on':''),id:id+'-link','aria-expanded':'false','aria-label':'What switches '+name,'data-i':'gate',onclick:()=>{ if(popped===id){ popped=null; UI.draw(); } else open(); }},svg(20,'M1 8C4 -1 7 -1 10 8S16 17 19 8')));
-    let shown; const go=()=>{ const v=isOn(); if(v===shown) return; shown=v; lamp.setAttribute('aria-checked',v); out.textContent=v?'On':'Off'; }; go(); if(link()||drawn()) ticks.push([root,go]);
-    root.addEventListener('contextmenu',e=>{ e.preventDefault(); e.stopPropagation(); UI.menu(e.clientX,e.clientY,gateItems(o,open)); }); root.take=q=>{ connect(o,s,q); change(); };
+    let shown; const go=()=>{ const v=isOn(); if(v===shown) return; shown=v; lamp.setAttribute('aria-checked',v); out.textContent=v?'On':'Off'; }; go(); if(Cut.on||link()) ticks.push([root,go]);
+    root.addEventListener('contextmenu',e=>{ e.preventDefault(); e.stopPropagation(); UI.menu(e.clientX,e.clientY,[...gateItems(o,open),...Midi.items(o,'on')]); }); root.take=q=>{ connect(o,s,q); change(); }; root.tell=go; Midi.tag(root,o,'on');
     pops[id]=()=>[el('h3',{},'What switches '+name),...chooser(o,s,id),link()?el('div',{class:'row plain'},UI.kit.chips('On when it is',[[1,'On when high'],[-1,'On when low']],link().d<0?-1:1,v=>{ link().d=v; change(); },id+'-way')):null,Cut.on?el('button',{class:'btn',id:id+'-draw',onclick:()=>{ if(drawn()) Cut.dropCurve(o,'on'); else{ popped=null; Lanes.automate(o,'on'); } UI.draw(); }},drawn()?'Clear its automation':'Automate on the timeline'):null];
     return root;
   }
@@ -101,9 +107,10 @@ const Devices = (() => {
     const name=el('button',{class:'name',id:key+'-open','aria-expanded':String(!narrow),'data-i':d.help,onclick:e=>{ if(e.ctrlKey||e.metaKey||e.shiftKey) return choose(key,e.shiftKey); if(narrow) fold(false); else if(e.detail===0) fold(true); },
       onkeydown:e=>{ const k=e.key; if((k==='Delete'||k==='Backspace')&&d.remove){ e.preventDefault(); e.stopPropagation(); d.remove(); } else if(e.ctrlKey&&(k==='ArrowLeft'||k==='ArrowRight')&&d.shift){ e.preventDefault(); e.stopPropagation(); d.shift(k==='ArrowLeft'?-1:1); $(key+'-open')?.focus(); } }},d.name);
     const head=el('header',{draggable:d.move?'true':undefined,ondblclick:e=>{ if(!e.target.closest('.sw,.tool')&&!narrow&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey) fold(true); },oncontextmenu:e=>{ e.preventDefault(); menu(e.clientX,e.clientY); }},
-      d.toggle?el('button',{class:'sw',id:key+'-on',role:'switch','aria-checked':String(d.on),'aria-label':d.name,'data-i':'power',onclick:d.toggle,oncontextmenu:e=>{ if(!d.gate) return; e.preventDefault(); e.stopPropagation(); UI.menu(e.clientX,e.clientY,gateItems(d.gate)); }}):null,name,
+      d.toggle?el('button',{class:'sw',id:key+'-on',role:'switch','aria-checked':String(d.on),'aria-label':d.name,'data-i':'power',onclick:d.toggle,oncontextmenu:e=>{ if(!d.gate) return; e.preventDefault(); e.stopPropagation(); UI.menu(e.clientX,e.clientY,[...gateItems(d.gate),...Midi.items(d.gate,'on')]); }}):null,name,
       narrow?null:[d.extra,d.page?el('button',{class:'tool',id:key+'-learn','aria-label':'Learn about '+d.name,title:'Learn about this',onclick:()=>Learn.open(d.page)},'?'):null,el('button',{class:'tool',id:key+'-fold','aria-label':'Fold '+d.name,'data-i':'fold',onclick:()=>fold(true)},svg(16,FOLD)),el('button',{class:'tool',id:key+'-more','aria-label':'More for '+d.name,title:'Move, reset, remove',onclick:e=>{ const r=e.currentTarget.getBoundingClientRect(); menu(r.left,r.bottom+4); }},svg(16,DOTS))]);
     const box=el('section',{class:'dev'+(d.on===false?' off':'')+(narrow?' narrow':'')+(d.cls?' '+d.cls:'')+(picked.has(key)?' picked':''),id:'D-'+key,'aria-label':d.name,style:`--c:${d.color||'#8c8280'}`},head,narrow?null:el('div',{class:'in'},d.body())); box.d=d;
+    if(d.gate) Midi.tag(head.firstChild,d.gate,'on');
     if(d.move){ box.move=d.move; head.addEventListener('dragstart',e=>{ moving=d.move; e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',d.name); e.stopPropagation(); }); head.addEventListener('dragend',()=>{ moving=null; drop(null); }); }
     return box;
   }
@@ -118,7 +125,7 @@ const Devices = (() => {
 
   // ---- one effect
   function effect(f,uid,list,inside){
-    const E=EFFECTS[f.id], specs=E.params, flip=()=>{ f.on=!f.on; kept.add(f); change(); }, pic=face(f,specs,FACES[f.id]), dials=specs.filter(s=>!s.opts), picks=specs.filter(s=>s.opts);
+    const E=EFFECTS[f.id], specs=E.params, flip=flips(f), pic=face(f,specs,FACES[f.id]), dials=specs.filter(s=>!s.opts), picks=specs.filter(s=>s.opts);
     const gone=()=>{ if(inside) list.splice(list.indexOf(f),1); else{ f.on=false; kept.delete(f); delete f.a; } change(); }, shift=step(list,f,inside), first=()=>chainOf(list,inside)[0]===f, last=()=>chainOf(list,inside).at(-1)===f;
     const box=device({uid,name:E.name,color:Help.color(f.id),help:'fx.'+f.id,page:'fx.'+f.id,on:f.on,toggle:flip,gate:f,move:{list,o:f},shift,remove:gone,
       items:()=>[...gateItems(f),...wetItems(f,MIX),['Move left',()=>shift(-1),first(),'Ctrl Left'],['Move right',()=>shift(1),last(),'Ctrl Right'],['Back to the usual settings',()=>{ [...specs,MIX].forEach(s=>f.p[s.k]=s.def); f.m={}; change(); }],['Remove',gone,false,'Delete']],
@@ -128,7 +135,7 @@ const Devices = (() => {
   const chainOf=(list,inside)=>inside?list:list.filter(f=>f.on||f.fx||kept.has(f)), step=(list,f,inside)=>d=>{ const seen=chainOf(list,inside), to=seen[seen.indexOf(f)+d]; if(!to) return; list.splice(list.indexOf(f),1); list.splice(list.indexOf(to)+(d>0?1:0),0,f); change(); };
   // ---- a rack: its Amount, then the effects inside it
   function rack(f,F){
-    const uid='F-'+f.id, flip=()=>{ f.on=!f.on; kept.add(f); change(); }, left=Object.keys(EFFECTS).filter(id=>!f.fx.some(q=>q.id===id)), shift=step(F,f), gone=()=>{ F.splice(F.indexOf(f),1); change(); };
+    const uid='F-'+f.id, flip=flips(f), left=Object.keys(EFFECTS).filter(id=>!f.fx.some(q=>q.id===id)), shift=step(F,f), gone=()=>{ F.splice(F.indexOf(f),1); change(); };
     const name=el('input',{class:'field',id:uid+'-name',type:'text',maxlength:60,'aria-label':'Name of this rack',value:f.name,onchange:e=>{ f.name=e.target.value.trim()||f.name; change(); }});
     return device({uid,name:f.name,color:'#a9c8ff',help:'rack',cls:'rack',on:f.on,toggle:flip,gate:f,move:{list:F,o:f},shift,remove:gone,
       items:()=>[...gateItems(f),...wetItems(f,RACK_PARAMS[0]),['Save this rack',()=>{ App.commit(); App.saveRack(f); }],['Move left',()=>shift(-1),chainOf(F)[0]===f,'Ctrl Left'],['Move right',()=>shift(1),chainOf(F).at(-1)===f,'Ctrl Right'],['Remove',gone,false,'Delete']],
@@ -141,12 +148,12 @@ const Devices = (() => {
   const nameOf=l=>SCENES[l.scene].own?Cut.film?.files.find(f=>f.id===l.file)?.name||'Your file':SCENES[l.scene].name, stillOf=l=>SCENES[l.scene].own?Cut.files.get(l.file)?.poster:UI.sceneStills[l.scene];
   function setPicture(l,k,file){ const same=l.scene===k; l.scene=k; if(file) l.file=file; else delete l.file; if(!same){ [...ABC,'pal'].forEach(c=>{ delete l.p[c]; delete l.m[c]; if(l.a) delete l.a[c]; }); sceneParams(k).forEach(s=>l.p[s.k]=s.def); } }
   function picture(l,i,P){
-    const uid='L'+i, list=P.layers, sp=Object.fromEntries(layerSpecs(l).map(s=>[s.k,s])), c=(k,h)=>control(l,sp[k],uid,h||'layer.'+k), flip=()=>{ l.on=!l.on; change(); }, gone=()=>{ if(list.length>1){ list.splice(list.indexOf(l),1); change(); } }, mir=l.p.mir, shift=d=>{ const j=i+d; if(j<0||j>=list.length) return; list.splice(i,1); list.splice(j,0,l); change(); $(`L${j}-open`)?.focus({preventScroll:true}); };
+    const uid='L'+i, list=P.layers, sp=Object.fromEntries(layerSpecs(l).map(s=>[s.k,s])), c=(k,h)=>control(l,sp[k],uid,h||'layer.'+k), flip=flips(l), gone=()=>{ if(list.length>1){ list.splice(list.indexOf(l),1); change(); } }, mir=l.p.mir, shift=d=>{ const j=i+d; if(j<0||j>=list.length) return; list.splice(i,1); list.splice(j,0,l); change(); $(`L${j}-open`)?.focus({preventScroll:true}); };
     const swapTo=()=>{ UI.browse('pictures',{replace:l}); };
     return device({uid,name:nameOf(l),color:'#f4f0ea',help:'scene.'+l.scene,page:SCENES[l.scene].own?null:'scene.'+l.scene,on:l.on,cls:'pict',toggle:flip,gate:l,move:{list,o:l},shift,remove:gone,
       items:()=>[...gateItems(l),['Change picture',swapTo],['Move left',()=>shift(-1),i===0,'Ctrl Left'],['Move right',()=>shift(1),i===list.length-1,'Ctrl Right'],['Duplicate',()=>{ const {id,...q}=structuredClone(l); list.splice(i+1,0,cleanLayer(q)); change(); },list.length>=4],['Back to the usual settings',()=>{ layerSpecs(l).forEach(s=>l.p[s.k]=s.def); l.m={}; change(); }],['Remove',gone,list.length<2,'Delete']],
       body:()=>[el('div',{class:'left'},el('button',{class:'face shot',id:uid+'-pick','data-still':'scene:'+l.scene,'aria-label':'Change picture',title:'Change picture',onclick:swapTo},stillOf(l)?el('img',{src:stillOf(l),alt:'',draggable:'false'}):null,el('span',{},'Change')),
-          i>0?choice(uid+'-blend','Expose as',BLENDS.map((b,n)=>[n,b]),l.blend,v=>{ l.blend=v; change(); },'layer.blend'):null,sp.pal?c('pal'):null),
+          i>0?Midi.tag(choice(uid+'-blend','Expose as',BLENDS.map((b,n)=>[n,b]),l.blend,v=>{ l.blend=v; change(); },'layer.blend',()=>l.blend),l,'blend'):null,sp.pal?c('pal'):null),
         el('div',{class:'group own','data-g':'This picture'},grid(ABC.map(k=>c(k,`scene.${l.scene}.${k}`)),gate(l,uid,nameOf(l),flip))),el('div',{class:'group','data-g':'Exposure'},grid(c('level'),c('speed'))),
         el('div',{class:'group','data-g':'Place'},grid(c('size'),c('turn'),c('x'),c('y'))),el('div',{class:'group','data-g':'Colour'},grid(c('hue'),c('sat'))),
         el('div',{class:'group mir','data-g':'Mirror'},c('mir'),mir>0?grid([4,5,6,7,8].includes(mir)?c('seg'):null,c('mang'),c('moff')):null)]});
@@ -161,8 +168,9 @@ const Devices = (() => {
   function putMover(m){ const P=cx().patch, q=cleanMover(structuredClone(m),MOVERS[3]); let i=freeMover(); if(i>=0) P.movers[i]=q; else if(P.movers.length<MOVER_MAX) i=P.movers.push(q)-1; else { UI.say('Twelve movers is the limit'); return -1; } reveal('mv'+i); return i; }
   function addMover(m,onto){ const i=putMover(m); if(i<0) return; if(onto) return onto('m'+(i+1)); change(); UI.say('Drag its arrows onto any dial, or press the wave beside a dial'); }
   function mover(m,i,drives){
-    const uid='mv'+i, src='m'+(i+1), P=cx().patch, draws=m.shape===DRAWN, once=m.run===1, bs=()=>60/(Cut.on?Cut.film.bpm:App.set.bpm), secs=S('secs',m.run?'Length':'Cycle',.1,240,30,{log:1,fmt:v=>v<10?v.toFixed(1)+' s':Math.round(v)+' s'}), at=()=>{ const ph=cx().phase(i); return ph-Math.floor(ph); };
-    const bars=v=>{ const b=Cut.on?Cut.film.bar:4; return v>=b?+(v/b).toFixed(2)+(v===b?' bar':' bars'):+v.toFixed(2)+(v===1?' beat':' beats'); }, time=x=>m.sync?+(x*m.beats).toFixed(2)+' b':+(x*m.secs).toFixed(2)+' s';
+    const uid='mv'+i, src='m'+(i+1), P=cx().patch, draws=m.shape===DRAWN, once=m.run===1, bs=()=>60/(Cut.on?Cut.film.bpm:App.set.bpm), at=()=>{ const ph=cx().phase(i); return ph-Math.floor(ph); };
+    const time=x=>m.sync?+(x*m.beats).toFixed(2)+' b':+(x*m.secs).toFixed(2)+' s';
+    const turn=(k,after)=>dial(uid+'-'+k,moverDial(m,k,Cut.on?Cut.film.bar:4),()=>m[k]||0,v=>{ if(v) m[k]=v; else delete m[k]; },{at:[m,k],help:'mover.'+k,after});
     let pic, go, sk; if(draws){ sk=Sketch.make(m,uid+'-draw',{at,length:()=>m.sync?m.beats:m.secs,words:time,changed:done=>{ if(done) change(); else App.touch(); }}); pic=sk.svg; pic.dataset.i='mover.draw'; go=()=>sk.tick(); }
     else { const c=pic=el('canvas',{class:'face','aria-hidden':'true'}), W=124,H=70,d=Math.min(2,devicePixelRatio||1), X0=m.run?0:W*.66; c.width=W*d; c.height=H*d;
       go=()=>{ const x=c.getContext('2d'), ph=cx().phase(i), Y=v=>H/2-v*(H/2-10), val=q=>wave(m.shape,m.run?q/W*NEAR1:ph+(q-X0)/W*2.4,i*50), dot=m.run?ph*W:X0; x.setTransform(d,0,0,d,0,0); x.fillStyle='#090708'; x.fillRect(0,0,W,H); x.lineWidth=1.5; x.strokeStyle='#8c8280'; x.beginPath(); for(let q=0;q<=W;q+=2){ const v=Y(val(q)); q?x.lineTo(q,v):x.moveTo(q,v); } x.stroke(); x.fillStyle='#ff8d92'; x.beginPath(); x.arc(dot,Y(val(dot)),4,0,7); x.fill(); }; }
@@ -174,8 +182,7 @@ const Devices = (() => {
       body:()=>[draws?el('div',{class:'left draw'},pic,el('div',{class:'under'},shape,choice(uid+'-grid','Grid',GRIDS,m.grid??8,v=>{ m.grid=v; change(); },'mover.grid'),el('div',{class:'choice','data-i':'mover.point'},el('label',{for:sk.time.id},'Point at'),sk.time),el('div',{class:'choice','data-i':'mover.point'},el('label',{for:sk.high.id},'Height'),sk.high))):el('div',{class:'left'},pic,shape,told),
         el('div',{class:'picks'},choice(uid+'-run','Runs',RUNS.map((r,n)=>[n,r]),m.run||0,v=>{ if(v) m.run=v; else delete m.run; change(); },'mover.run'),choice(uid+'-sync','Timing',[[0,'Free'],[1,'In tempo']],m.sync,v=>{ m.sync=v; change(); },'mover.sync'),
           m.sync?choice(uid+'-beats',m.run?'Length':'Cycle',BEATS,m.beats,v=>{ m.beats=v; change(); },'mover.beats'):null,once&&!Cut.on?again():draws?told:null),
-        grid(m.sync?null:dial(uid+'-secs',secs,()=>m.secs,v=>m.secs=v,{help:'mover.secs',after:()=>sk?.paint()}),dial(uid+'-smooth',S('smooth','Smooth',0,1,0),()=>m.smooth||0,v=>{ if(v) m.smooth=v; else delete m.smooth; },{help:'mover.smooth'}),
-          once?dial(uid+'-wait',S('wait','Wait',0,m.sync?256:240,0,{step:1,fmt:v=>v?m.sync?bars(v):Math.round(v)+' s':'None'}),()=>m.wait||0,v=>{ if(v) m.wait=v; else delete m.wait; },{help:'mover.wait'}):m.run?null:dial(uid+'-start',S('start','Start',0,1,0,{fmt:v=>v?time(v):'0'}),()=>m.start||0,v=>{ if(v) m.start=v; else delete m.start; },{help:'mover.start'}))]});
+        grid(m.sync?null:turn('secs',()=>sk?.paint()),turn('smooth'),once?turn('wait'):m.run?null:turn('start'))]});
     go(); ticks.push([box,go]); return box;
     function again(){ return el('button',{class:'btn',id:uid+'-again',onclick:()=>App.again()},'Play it again'); }
   }
@@ -203,7 +210,7 @@ const Devices = (() => {
     picks.replaceChildren(el('h3',{},l.length===1?'1 device chosen':l.length+' devices chosen'),el('div',{class:'pk'},l.every(n=>folded.has(n.d.uid))?b('fold','Unfold',()=>foldThese(l,false)):b('fold','Fold',()=>foldThese(l,true)),b('power',on?'Switch off':'Switch on',()=>together(d=>{ if(d.toggle&&d.on===on) d.toggle(); }),!can.length),
       b('gone','Remove',()=>{ together(d=>d.remove?.()); unchoose(); },!gone.length),b('done','Done',unchoose)));
   }
-  const master=(k,label,min,max,def)=>dial('set-'+k,S(k,label,min,max,def),()=>App.set[k],v=>App.set[k]=v,{help:k});
+  const MASTERS=[S('pace','Pace',0,3,1),S('light','Exposure',-2,2,0),S('age','Age of film',0,2,1),S('move','Movement',0,2,1)], master=s=>dial('set-'+s.k,s,()=>App.set[s.k],v=>App.set[s.k]=v,{at:[App.set,s.k],help:s.k});
 
   // ---- laying it all out
   // A module is built again only when something it shows has changed; the rest stay as they are.
@@ -216,14 +223,14 @@ const Devices = (() => {
   const add=(id,label,shelf,help,off)=>el('button',{class:'add',id,disabled:off,'data-i':help,onclick:()=>UI.browse(shelf)},el('b',{},'+'),el('span',{},label));
   const reveal=uid=>{ flash=uid; if(folded.delete(uid)) store('folded',[...folded]); };
   function build(){
-    const {patch:P}=cx(), r=Cut.on?Cut.cur():null, out=[], F=P.fx, num=(o,s,id,help)=>dial(id,s,()=>o[s.k],v=>o[s.k]=v,{help,after:()=>Timeline.draw()}), beats=(k,label,max)=>S(k,label,0,Math.max(.01,max),0,{fmt:v=>v<.02?'None':`${v.toFixed(1)} b`});
+    const {patch:P}=cx(), r=Cut.on?Cut.cur():null, out=[], F=P.fx, num=(o,s,id,help)=>dial(id,s,()=>o[s.k],v=>o[s.k]=v,{at:[o,s.k],help,after:()=>Timeline.draw()}), beats=(k,label,max)=>S(k,label,0,Math.max(.01,max),0,{fmt:v=>v<.02?'None':`${v.toFixed(1)} b`});
     const naming=(o,label)=>el('input',{class:'field',id:'c-name',type:'text',maxlength:60,'aria-label':label,value:o.name,onchange:e=>{ o.name=e.target.value.trim()||o.name; change(); }});
     if(r?.kind==='sound'){ const c=r.clip, t=Cut.songOf(c), same=t?.ok&&Math.abs(t.bpm/Cut.film.bpm-1)<.001, b=(id,text,f,help,off)=>el('button',{class:'btn',id,'data-i':help,disabled:!!off,onclick:f},text);
       return [keep('beat',[c,t],[t,Cut.film.bpm,Cut.film.bar],()=>device({uid:'beat',name:'Beat',color:'#ff8d92',help:'beat',body:()=>[el('div',{class:'beat'},el('output',{id:'c-bpm'},t?.ok?el('strong',{},Cut.bpmText(t.bpm)):null,!t?'Not measured yet':!t.ok?'No clear beat':same?'beats a minute, and so is the film':`beats a minute. The film is at ${Cut.bpmText(Cut.film.bpm)}`,t?.ok===1?el('small',{},'Its tempo moves about, so the grid may drift'):null),
         el('div',{class:'pair'},same?[b('b-half','Half',()=>Cut.octave(c,.5),'beat.octave',Cut.film.bpm/2<30),b('b-twice','Double',()=>Cut.octave(c,2),'beat.octave',Cut.film.bpm*2>300)]:b('b-follow',t?'Use its tempo':'Find its tempo',()=>Cut.follow(c),'beat.follow',t&&!t.ok)),
         el('div',{class:'pair'},b('b-early','Beat earlier',()=>Cut.shiftBar(c,-1),'beat.bar',!t?.ok),b('b-late','Beat later',()=>Cut.shiftBar(c,1),'beat.bar',!t?.ok)),b('b-here','Bar starts at marker',()=>Cut.barHere(c),'beat.here'))]})),keep('snd',[c],c,()=>device({uid:'snd',name:'Sound',color:'#d9b4a8',help:'sound',body:()=>[el('div',{class:'left'},naming(c,'Name of this sound')),grid(num(c,S('gain','Volume',0,2,1),'c-gain','sound.gain'),num(c,beats('in','Fade in',c.len-c.out),'c-in','clip.in'),num(c,beats('out','Fade out',c.len-c.in),'c-out','clip.out'))]}))]; }
     if(r?.kind==='clip'){ const c=r.clip; out.push(keep('clp',[c],[c.name,c.in,c.out,c.len,c.pace],()=>device({uid:'clp',name:'Clip',color:'#ff8d92',help:'clip',body:()=>[el('div',{class:'left'},naming(c,'Name of this clip')),grid(num(c,beats('in','Fade in',c.len-c.out),'c-in','clip.in'),num(c,beats('out','Fade out',c.len-c.in),'c-out','clip.out'),num(c,S('pace','Speed',0,3,1),'c-pace','clip.pace'))]}))); }
-    if(r?.kind==='track'){ const t=r.track; out.push(keep('trk',[t],[t.name,t.blend,t.p,t.m,t.a],()=>device({uid:'trk',name:'Track',color:'#ff8d92',help:'track',body:()=>[el('div',{class:'left'},naming(t,'Name of this track'),choice('T-blend','Expose as',TRACK_BLENDS.map((b,n)=>[n,b]),t.blend,v=>{ t.blend=v; change(); },'track.blend')),grid(control(t,TRACK_PARAMS[0],'T','track.level'))]}))); }
+    if(r?.kind==='track'){ const t=r.track; out.push(keep('trk',[t],[t.name,t.blend,t.p,t.m,t.a],()=>device({uid:'trk',name:'Track',color:'#ff8d92',help:'track',body:()=>[el('div',{class:'left'},naming(t,'Name of this track'),Midi.tag(choice('T-blend','Expose as',TRACK_BLENDS.map((b,n)=>[n,b]),t.blend,v=>{ t.blend=v; change(); },'track.blend',()=>t.blend),t,'blend')),grid(control(t,TRACK_PARAMS[0],'T','track.level'))]}))); }
     if(r?.kind==='film') out.push(keep('flm',[Cut.film],[Cut.film.p,Cut.film.m,Cut.film.a],()=>device({uid:'flm',name:'Whole film',color:'#ff8d92',help:'film',body:()=>[grid(control(Cut.film,FILM_PARAMS[0],'f','film.light'))]})));
     if(P.layers.length) out.push(flow('pictures','Pictures'),...P.layers.map((l,i)=>keep('L'+i,[l,P],[l,i,P.layers.length,nameOf(l),!!stillOf(l)],()=>picture(l,i,P))),keep('addL',[],P.layers.length>=4,()=>add('add-layer',P.layers.length>=4?'Four is the limit':'Add a picture','pictures','add.layer',P.layers.length>=4)));
     const used=chainOf(F), singles=()=>chainOf(F).filter(f=>!f.fx&&f.on);
@@ -232,7 +239,7 @@ const Devices = (() => {
     out.push(flow('movers','Movers'));
     if(!Cut.on) out.push(keep('tmp',[],App.set.bpm,()=>{ const bpm=el('input',{class:'field',id:'bpm',type:'number',min:30,max:300,step:'any','aria-label':'Tempo',value:+App.set.bpm.toFixed(1),onchange:e=>{ const v=+e.target.value; if(v>=30&&v<=300) App.set.bpm=v; else e.target.value=App.set.bpm; App.commit(); }}); return device({uid:'tmp',name:'Tempo',color:'#ff8d92',help:'tempo',body:()=>[el('div',{class:'picks'},bpm,el('button',{class:'btn',id:'tap',onclick:()=>App.tap()},'Tap'))]}); }));
     out.push(...P.movers.map((m,i)=>{ const d=drivesOf(i,P); return keep('mv'+i,[m,P],[m,d,m.sync?Cut.on?Cut.film.bar:0:0],()=>mover(m,i,d)); }),keep('addM',[],P.movers.length>=MOVER_MAX,()=>add('add-mover',P.movers.length>=MOVER_MAX?'Twelve is the limit':'Add a mover','movers','add.mover',P.movers.length>=MOVER_MAX)));
-    if(!Cut.on) out.push(keep('prj',[],['pace','light','age','move'].map(k=>App.set[k]),()=>device({uid:'prj',name:'Projector',color:'#8c8280',help:'projector',body:()=>[grid(master('pace','Pace',0,3,1),master('light','Exposure',-2,2,0),master('age','Age of film',0,2,1),master('move','Movement',0,2,1))]})));
+    if(!Cut.on) out.push(keep('prj',[],['pace','light','age','move'].map(k=>App.set[k]),()=>device({uid:'prj',name:'Projector',color:'#8c8280',help:'projector',body:()=>[grid(MASTERS.map(master))]})));
     return out;
   }
   const near=new Map(), look=new IntersectionObserver(l=>{ for(const e of l) if(e.isIntersecting&&made.has(e.target.key)){ near.set(e.target,e.target.key); made.get(e.target.key).ticks.forEach(([,f])=>f()); } else near.delete(e.target); });      // the modules in view: only these are kept moving
@@ -247,6 +254,7 @@ const Devices = (() => {
     if((slid||x)&&strip.scrollLeft!==x) strip.scrollLeft=x;
     pickPanel(); foldLabel(); placePop(); if(hadFocus&&f&&$(f)&&$(f)!==document.activeElement) $(f).focus({preventScroll:true});
     if(flash){ const d=$('D-'+flash); flash=''; if(d){ const over=d.offsetWidth>strip.clientWidth-20; strip.scrollLeft+=d.getBoundingClientRect().left-strip.getBoundingClientRect().left-(over?8:(strip.clientWidth-d.offsetWidth)/2); d.classList.remove('new'); requestAnimationFrame(()=>d.classList.add('new')); } }
+    Midi.paint();
   }
   let nextTick=0; function tick(){ if(!strip||$('chain').hidden||shut) return; const now=performance.now(); if(now<nextTick) return; nextTick=now+55; for(const key of near.values()) for(const [,f] of made.get(key)?.ticks||[]) f(); }
 
@@ -298,5 +306,5 @@ const Devices = (() => {
   function addRack(F,r){ const c=cleanRack({...r,id:'',on:true}); F.push(c); reveal('F-'+c.id); change(); return c; }
   function addFx(F,id){ const f=F.find(f=>f.id===id); f.on=true; reveal('F-'+id); change(); return f; }
   function addPicture(k,file){ const P=cx().patch; if(!P.layers.length) return UI.say('Choose a clip first'); if(P.layers.length>=4) return UI.say('Four pictures is the limit'); P.layers.push(cleanLayer({scene:k,file,p:{level:.6},seed:Math.random()*300})); reveal('L'+(P.layers.length-1)); change(); }
-  return {init,draw,tick,toggle,showFx,addRack,addMover,addFx,chooseAll,unchoose,addPicture,setPicture,reveal,nameOf,closePop,swap,get shut(){return shut;}};
+  return {init,draw,tick,toggle,showFx,addRack,addMover,addFx,addPicture,setPicture,reveal,nameOf,swap,stay,MASTERS,get shut(){return shut;}};
 })();

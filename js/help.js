@@ -162,6 +162,7 @@ foldall:['Fold all','Makes every device narrow, so there is room for what comes 
 'mover.sync':['Timing','Free runs in seconds. In tempo follows the beats, so it lines up with your music.'],
 'mover.secs':['Cycle','How long one round takes. 20 to 60 seconds is slow enough to feel alive without being noticed.'],
 'mover.beats':['Cycle length','How many beats one round takes.'],
+lane:['Automation','Click the line to add a point, and drag it where you want it. Away from the line, drag to highlight. Alt-drag bends the line, Ctrl-drag moves a stretch, Delete removes the chosen point.'],
 link:['Movement','Let something move this control: a mover, or part of the music. The pink arc shows how far it travels.'],
 depth:['Depth','How far the control is moved either way. To the left of the middle it moves the opposite way.'],
 'flow.pictures':['Pictures','The picture starts here. Up to four are exposed over one another.'],
@@ -182,7 +183,6 @@ fold:['Fold','Makes the device narrow to save space. Double-clicking the title b
 
 // What the things in the Start here pages and the info box say when nothing in particular is being pointed at.
 const Help=(()=>{
-  const layerWords=s=>HELP_LAYER[s];
   // key: fx.hal, fx.hal.glow, scene.neon, scene.neon.a, layer.size, or anything in HELP_UI
   function get(key){
     if(key[0]==='='){ const [,t,d]=key.split('='); return {t,d}; } const [a,b,c]=key.split('.');
@@ -191,5 +191,5 @@ const Help=(()=>{
     if(a==='layer'&&HELP_LAYER[b]) return {t:b==='blend'?'Expose as':[...LAYER_PARAMS,...MIRROR_PARAMS].find(s=>s.k===b)?.label||'Palette',d:HELP_LAYER[b]};
     const u=HELP_UI[key]; return u?{t:u[0],d:u[1]}:null;
   }
-  return {get,kind:id=>FX_KINDS[HELP_FX[id]?.kind||'film'],color:id=>FX_KINDS[HELP_FX[id]?.kind||'film'][1]};
+  return {get,color:id=>FX_KINDS[HELP_FX[id]?.kind||'film'][1]};
 })();

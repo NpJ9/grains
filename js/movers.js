@@ -34,6 +34,12 @@ function moversInto(out,ms,c){ ms.forEach((m,i)=>{ const v=out['m'+(i+1)]=moverA
 // With no drums to listen to, the grid stands in for them: a kick on every beat, a snare on 2 and 4.
 function gridTrig(kind,beat,bs){ const per=kind==='snare'?2:1, x=((beat-(kind==='snare'?1:0))%per+per)%per; return {since:x*bs,next:(per-x)*bs}; }
 
+// Its dials. bar: beats in a bar, for words
+function moverDial(m,k,bar=4){
+  const time=x=>m.sync?+(x*m.beats).toFixed(2)+' b':+(x*m.secs).toFixed(2)+' s', bars=v=>v>=bar?+(v/bar).toFixed(2)+(v===bar?' bar':' bars'):+v.toFixed(2)+(v===1?' beat':' beats');
+  return {secs:()=>S('secs',m.run?'Length':'Cycle',.1,240,30,{log:1,fmt:v=>v<10?v.toFixed(1)+' s':Math.round(v)+' s'}),smooth:()=>S('smooth','Smooth',0,1,0),start:()=>S('start','Start',0,1,0,{fmt:v=>v?time(v):'0'}),wait:()=>S('wait','Wait',0,m.sync?256:240,0,{step:1,fmt:v=>v?m.sync?bars(v):Math.round(v)+' s':'None'})}[k]();
+}
+
 // ---- keeping them safe
 function cleanMover(m,d){
   const o={shape:clamp(Math.round(+m.shape||0),0,SHAPES.length-1),sync:m.sync?1:0,secs:clamp(+m.secs||d.secs,.1,240),beats:BEATS.find(b=>Math.abs(b[0]-m.beats)<.001)?.[0]??d.beats}, part=(k,a,b)=>{ const v=clamp(+m[k]||0,a,b); if(v) o[k]=v; };

@@ -87,5 +87,5 @@ const Sound = (() => {
     const list=clips(film).filter(c=>{ const [x,y]=reach(c,film); return y>a&&x<b; }); if(!list.length) return null;
     const ac=new OfflineAudioContext(2,Math.max(1,Math.round((b-a)*48000)),48000); list.forEach(c=>schedule(c,film,a,ac,0)); return ac.startRendering();
   }
-  return {load,has:id=>shelf.has(id),get:id=>shelf.get(id),drop:id=>shelf.delete(id),heard:film=>clips(film).length>0,at,trig,picture,play,stop,now,mix};
+  return {load,has:id=>shelf.has(id),get:id=>shelf.get(id),only:ids=>{ for(const id of shelf.keys()) if(!ids.has(id)) shelf.delete(id); },heard:film=>clips(film).length>0,at,trig,picture,play,stop,now,mix};
 })();

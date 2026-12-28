@@ -18,7 +18,7 @@ const App = (() => {
   const snap=()=>JSON.stringify([A.current,pack(A.patch)]);
   const persist=()=>store.put({set:A.set,mine:A.mine,racks:A.racks,current:A.current,patch:pack(A.patch)});
   // On the timeline these belong to the film, not the live reel.
-  A.touch=()=>{ if(Cut.on) return Cut.touch(); dirty=true; };
+  A.touch=()=>{ if(Cut.on) return Cut.stir(); dirty=true; };
   A.commit=()=>{ if(Cut.on){ persist(); return Cut.commit(); } dirty=true; const s=snap(); if(s!==lastSaved){ if(lastSaved) past.push(lastSaved); if(past.length>80) past.shift(); lastSaved=s; const u=$('undo'); if(u) u.disabled=!past.length; } persist(); };
   A.canUndo=()=>past.length>0;
   A.undo=()=>{ const s=past.pop(); if(!s) return UI.say('Nothing to undo'); const [cur,p]=JSON.parse(s); lastSaved=''; use(p,cur,true); };
@@ -170,7 +170,7 @@ const App = (() => {
     if(![12,18,24,30,60].includes(A.set.fps)) A.set.fps=24; A.set.bpm=clamp(A.set.bpm,30,300);
     A.mine=(Array.isArray(s.mine)?s.mine:[]).filter(r=>r&&r.key&&r.patch).map(r=>({key:String(r.key),name:String(r.name||'Untitled preset').slice(0,60),patch:r.patch}));
     A.racks=(Array.isArray(s.racks)?s.racks:[]).slice(0,200).map(cleanRack);
-    UI.init(); Timeline.init(); Splash.init(); hands();
+    UI.init(); Timeline.init(); Splash.init(); Midi.init(); hands();
     try{ engine=A.engine=new Engine(cv); }catch{ $('reelNote').textContent='This browser has no WebGL 2, which the film needs. Try a current Chrome, Edge, Firefox or Safari.'; $('bar').querySelector('nav').hidden=true; return; }
     for(let i=0;i<70;i++) Ear.tick(1/24,.5,1); engine.listen(Ear.data);
     if(!Splash.skip&&!hot.set) Splash.show(); else document.body.classList.remove('splashing');

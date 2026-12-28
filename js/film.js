@@ -1,6 +1,7 @@
 // The film: everything on the timeline, as plain data. Times are in beats, so clips stay on the grid.
 //   { name, bpm, bar, fps, ratio, p, m, a, react, smooth, loop:{on,a,b}, files:[{id,name,kind,dur,w,h,beat}],
 //     tracks:[{id,name,on,solo,blend,p,m,a,fx, clips:[{id,name,start,len,lead,in,out,pace,off,patch}]}],   first track is on top
+//     midi:[links to knobs and pads, see midi.js],
 //     sound:{on, clips:[{id,name,file,start,len,lead,gain,in,out}]}, fx, movers }
 // off mutes a clip; if any track has solo, only those tracks show.
 // lead is how much has been trimmed off the front: beats for pictures, seconds for sound.
@@ -35,7 +36,7 @@ function cleanFilm(x){                      // accepts anything, returns a film 
     loop:{on:!!x?.loop?.on,a:n(x?.loop?.a,0,1e5,0),b:n(x?.loop?.b,0,1e5,0)}, files,
     tracks:tracks.length?tracks:[2,1].map(i=>({id:id(),name:'Track '+i,on:true,blend:i>1?1:0,...cleanParams({},TRACK_PARAMS),fx:cleanFx([]),clips:[]})),
     sound:{on:x?.sound?.on!==false,clips:list(x?.sound?.clips).filter(c=>files.some(f=>f.id===c.file)).map(c=>({id:id(c.id),file:c.file,name:name(c.name,'Sound'),...edges(c),lead:n(c.lead,0,1e6,0),gain:n(c.gain,0,2,1),...(c.off?{off:true}:{})}))},
-    fx:cleanFx(x?.fx), movers:cleanMovers(x?.movers),
+    fx:cleanFx(x?.fx), movers:cleanMovers(x?.movers), ...(x?.midi?.length?{midi:cleanLinks(x.midi)}:{}),
   };
 }
 const lit=f=>f.tracks.some(t=>t.solo)?f.tracks.filter(t=>t.solo):f.tracks.filter(t=>t.on);   // the tracks that show
@@ -44,13 +45,12 @@ const filmEnd=f=>allClips(f).reduce((e,c)=>Math.max(e,c.start+c.len),0);
 
 // Keeps the film and its files in this browser between visits. Falls back to memory.
 const Vault = (() => {
-  let db; const mem=new Map(); let kept=true;
+  let db; const mem=new Map(); 
   const open=()=>db??=new Promise((y,n)=>{ const r=indexedDB.open('grains',1); r.onupgradeneeded=()=>{ r.result.createObjectStore('film'); r.result.createObjectStore('files'); }; r.onsuccess=()=>y(r.result); r.onerror=()=>n(r.error); r.onblocked=()=>n(new Error('blocked')); });
   const run=async(store,mode,f)=>{ const d=await open(); return new Promise((y,n)=>{ const t=d.transaction(store,mode), r=f(t.objectStore(store)); t.oncomplete=()=>y(r.result); t.onerror=t.onabort=()=>n(t.error||r.error); }); };
   return {
-    async put(store,key,v){ mem.set(store+key,v); try{ await run(store,'readwrite',s=>s.put(v,key)); if(store==='files') mem.delete(store+key); kept=true; return true; }catch{ return kept=false; } },
+    async put(store,key,v){ mem.set(store+key,v); try{ await run(store,'readwrite',s=>s.put(v,key)); if(store==='files') mem.delete(store+key); return true; }catch{ return false; } },
     async get(store,key){ try{ const v=await run(store,'readonly',s=>s.get(key)); if(v!==undefined) return v; }catch{} return mem.get(store+key); },
     async sweep(keep){ try{ for(const k of await run('files','readonly',s=>s.getAllKeys())) if(!keep.has(k)) await run('files','readwrite',s=>s.delete(k)); }catch{} },
-    get kept(){ return kept; },
   };
 })();
