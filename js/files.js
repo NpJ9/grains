@@ -23,7 +23,7 @@ const webDisk=()=>{
 const Files = (() => {
   const D=Desktop?.disk||webDisk(), KEY='grains.desk', get=()=>{ try{ return JSON.parse(localStorage.getItem(KEY))||{}; }catch{ return {}; } }, put=o=>{ try{ localStorage.setItem(KEY,JSON.stringify({...get(),...o})); }catch{} };
   // Only what the film holds counts as a change. Layers are numbered afresh each time, and fields may come in another order.
-  const gist=s=>{ try{ return JSON.stringify(cleanFilm(JSON.parse(s)),(k,v)=>k==='layers'?v.map(({id,...l})=>l):typeof v==='number'?Math.round(v*1e5)/1e5:v); }catch{ return s; } };
+  const gist=s=>{ try{ return JSON.stringify(cleanFilm(JSON.parse(s)),(k,v)=>k==='folded'?undefined:k==='layers'?v.map(({id,...l})=>l):typeof v==='number'?Math.round(v*1e5)/1e5:v); }catch{ return s; } };
   const hash=q=>{ const s=gist(q); let a=0xdeadbeef, b=0x41c6ce57; for(let i=0;i<s.length;i++){ const c=s.charCodeAt(i); a=Math.imul(a^c,2654435761); b=Math.imul(b^c,1597334677); } return (a>>>0).toString(36)+(b>>>0).toString(36)+s.length; };
   let file=null, saved='', seen=null, sig='', working='';          // file: {token,name} of the film on disk; saved: what the film was when last written; working: what is being done with it
   const now=()=>{ const s=Cut.stamp; if(s!==seen){ seen=s; sig=hash(s); } return sig; }, dirty=()=>!!Cut.film&&now()!==saved&&(!!file||filmEnd(Cut.film)>0);

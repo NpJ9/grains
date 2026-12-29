@@ -20,8 +20,8 @@ const Midi = (() => {
   const keep=()=>{ try{ localStorage.setItem('grains.midi',JSON.stringify({links:own,grab,used:state==='on'})); }catch{} };
 
   // ---- buttons that can be linked: words, what it does live, what it does on the timeline
-  const DO={play:['Play and stop',()=>App.pause(),()=>Cut.play()],rec:['Record',null,()=>Rec.toggle()],home:['Back to the start',null,()=>Cut.seek(0)],loop:['Loop',null,()=>Timeline.loop()],next:['Next preset',()=>App.step(1)],prev:['Last preset',()=>App.step(-1)],shuffle:['Shuffle',()=>App.shuffle()],tap:['Tap tempo',()=>App.tap()]};
-  const CLIP={pace:()=>S('pace','Speed',0,3,1),gain:()=>S('gain','Volume',0,2,1),in:c=>S('in','Fade in',0,Math.max(.01,c.len-c.out),0),out:c=>S('out','Fade out',0,Math.max(.01,c.len-c.in),0)};
+  const DO={play:['Play and stop',()=>App.pause(),()=>Cut.play()],rec:['Record',null,()=>Rec.toggle()],home:['Back to the start',null,()=>Cut.seek(0)],mark:['Add a marker',null,()=>Marks.add()],loop:['Loop',null,()=>Timeline.loop()],next:['Next preset',()=>App.step(1)],prev:['Last preset',()=>App.step(-1)],shuffle:['Shuffle',()=>App.shuffle()],tap:['Tap tempo',()=>App.tap()]};
+  const CLIP={gain:()=>S('gain','Volume',0,2,1),in:c=>S('in','Fade in',0,Math.max(.01,c.len-c.out),0),out:c=>S('out','Fade out',0,Math.max(.01,c.len-c.in),0)};
   const BLEND=S('blend','Expose as',0,BLENDS.length-1,0,{opts:BLENDS}), TBLEND=S('blend','Expose as',0,TRACK_BLENDS.length-1,0,{opts:TRACK_BLENDS}), SHOWN=S('on','Show',0,1,1,{opts:['Off','On']});
 
   // ---- which link belongs to a control. o is what holds the value: a picture, an effect, a clip, the settings
@@ -30,7 +30,7 @@ const Midi = (() => {
     if(!Cut.on){ const P=App.patch, i=P.layers.indexOf(o); if(i>=0) return `live|layer|${i}|${k}`; const j=P.movers.indexOf(o); if(j>=0) return `live|mv|${j}|${k}`;
       for(const f of P.fx){ if(f===o) return `live|fx|${f.id}|${k}`; if(f.fx?.includes(o)) return `live|fx|${f.id}/${o.id}|${k}`; } return null; }
     const f=Cut.film, m=f.movers.indexOf(o); if(m>=0) return `film|mv|${m}|${k}`; if(f.sound.clips.includes(o)) return 'sound|clip|x|'+k;
-    for(const t of f.tracks){ if(t===o&&k!=='level') return `${t.id}|row|x|${k}`; for(const c of t.clips){ if(c===o) return `${t.id}|clip|x|${k}`; const i=c.patch.movers.indexOf(o); if(i>=0) return `${t.id}|clipmv|${i}|${k}`; if(k==='blend'&&c.patch.layers.includes(o)) return `${t.id}|expose|${o.scene}|x`; } }
+    for(const t of f.tracks){ if(t===o&&(k==='on'||k==='blend')) return `${t.id}|row|x|${k}`; for(const c of t.clips){ if(c===o) return `${t.id}|clip|x|${k}`; const i=c.patch.movers.indexOf(o); if(i>=0) return `${t.id}|clipmv|${i}|${k}`; if(k==='blend'&&c.patch.layers.includes(o)) return `${t.id}|expose|${o.scene}|x`; } }
     const q=Lanes.keyFor(o); return q&&[q[0]?.id||'film',q[1].in,q[1].id,k].join('|');
   }
   // The other way: what an address means now. {name, part, s, list:[{o,k,get,put}]} or {name, act}, or null if there is no such thing any more.
@@ -48,11 +48,11 @@ const Midi = (() => {
     if(!Cut.film) return null; const F=Cut.film, r=Cut.cur(), t=a==='film'||a==='sound'?null:F.tracks.find(t=>t.id===a); if(!t&&a!=='film'&&a!=='sound') return null;
     // the clips it means: the one chosen while standing still, otherwise what is under the playhead
     const clips=()=>{ const l=a==='sound'?F.sound.clips:t.clips, T=Cut.T; if(!Cut.playing&&l.includes(r.clip)) return [r.clip]; return l.filter(q=>T>=q.start&&T<q.start+q.len); }, on_=t?.name||(a==='sound'?'Sound':'Whole film');
-    if(b==='clip'){ const l=clips(), s=CLIP[k](l[0]||{len:16,in:0,out:0}); return {name:s.label,part:a==='sound'?'Sound':'Clips on '+on_,s,list:l.map(q=>plain(q,k))}; }
+    if(b==='clip'&&k!=='pace'){ const l=clips(), s=CLIP[k](l[0]||{len:16,in:0,out:0}); return {name:s.label,part:a==='sound'?'Sound':'Clips on '+on_,s,list:l.map(q=>plain(q,k))}; }
     if(b==='row') return k==='blend'?{name:'Expose as',part:on_,s:TBLEND,list:[plain(t,k)]}:{name:'Show',part:on_,s:SHOWN,list:[plain(t,'on',{get:()=>+t.on,put:v=>{ t.on=!!v; }})]};
     if(b==='expose') return {name:'Expose as',part:`${SCENES[c].name}, ${on_}`,s:BLEND,list:clips().flatMap(q=>q.patch.layers.filter(l=>l.scene===c)).map(l=>plain(l,'blend'))};
     if(b==='mv'||b==='clipmv'){ const l=(b==='mv'?[F]:clips().map(q=>q.patch)).map(q=>q.movers[+c]).filter(Boolean), s=moverDial(l[0]||MOVERS[0],k,F.bar); return {name:s.label,part:`${l[0]?.name||'Mover '+(+c+1)}, ${on_}`,s,list:l.map(m=>moverThing(m,k))}; }
-    const key={in:b,id:c,k}, s=Lanes.specOf(key); if(!s) return null; const all=b==='track'?[t||F]:b==='fx'?[Lanes.fxAt(t?t.fx:F.fx,c)]:clips().map(q=>b==='scene'?q.patch.layers.find(l=>l.scene===c):Lanes.fxAt(q.patch.fx,c));
+    const key={in:b,id:c,k}, s=Lanes.specOf(key); if(!s) return null; const all=b==='track'?[t||F]:b==='clip'?clips():b==='fx'?[Lanes.fxAt(t?t.fx:F.fx,c)]:clips().map(q=>b==='scene'?q.patch.layers.find(l=>l.scene===c):Lanes.fxAt(q.patch.fx,c));
     if(b==='fx'&&!all[0]) return null; const part=Lanes.partOf(key,t);
     return {name:s.label,part:b==='track'?on_:`${part}, ${on_}`,s,list:all.filter(Boolean).map(o=>({o,k,get:()=>Cut.value(o,s),put:v=>Cut.turn(o,s,v)}))};
   }

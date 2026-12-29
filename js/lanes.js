@@ -1,20 +1,20 @@
 // Automation: lanes under a track where any control can be drawn over time.
 // The mouse: near the line a faint point shows where a click will add one, and it can be dragged straight on. Click a point to choose it, Delete or a
-// double-click takes it away. Away from the line a click sets the marker, a drag highlights and a double-click adds a point. Alt-drag bends the line, Ctrl-drag moves a stretch.
+// double-click takes it away. Away from the line a click sets the cursor, a drag highlights and a double-click adds a point. Alt-drag bends the line, Ctrl-drag moves a stretch.
 // A lane is one control. For a control inside clips, the lane shows it for every clip on the track that has it.
-//   key: {in:'track'|'fx'|'clipfx'|'scene', id, k}   in what, which effect or picture, which control. Inside a rack the id is rack/effect.
+//   key: {in:'track'|'fx'|'clip'|'clipfx'|'scene', id, k}   in what, which effect or picture, which control. Inside a rack the id is rack/effect.
 const Lanes = (() => {
   const $=id=>document.getElementById(id), {el,frac,unfrac,show,svg}=UI.kit, NS='http://www.w3.org/2000/svg', H=78, PAD=9, eps=1e-6;
-  const open=new Set(), chosen=new Map();    // track ids (or 'film') showing lanes; the control each one is offering
+  const THIN=24, open=new Set(), chosen=new Map();    // track ids (or 'film') showing lanes; the control each one is offering
   let pencil=false, tip=null, hover=null, spot=null, point=null;      // hover: the last movement over a lane. spot: the faint point. point: the chosen one, {id, o, s, b, v}
   const same=(a,b)=>a&&b&&a.in===b.in&&a.id===b.id&&a.k===b.k, idOf=t=>t?.id||'film', find=id=>id==='film'?null:Cut.film.tracks.find(t=>t.id===id);
 
   // ---- which controls there are
   const fxSpecs=id=>{ const E=EFFECTS[id.split('/').pop()]; return E?[SWITCH,MIX,...E.params]:[SWITCH,...RACK_PARAMS]; }, picSpecs=id=>[SWITCH,...layerSpecs({scene:id})];
   const fxAt=(list,id)=>{ const [a,b]=id.split('/'), f=list.find(f=>f.id===a); return b?f?.fx?.find(q=>q.id===b):f; };
-  const specOf=key=>key.in==='track'?(key.id==='film'?FILM_PARAMS:TRACK_PARAMS)[0]:key.in==='scene'?picSpecs(key.id).find(s=>s.k===key.k):fxSpecs(key.id).find(s=>s.k===key.k);
+  const controls=key=>key.in==='track'?(key.id==='film'?FILM_PARAMS:TRACK_PARAMS):key.in==='clip'?CLIP_PARAMS:key.in==='scene'?picSpecs(key.id):fxSpecs(key.id), specOf=key=>controls(key).find(s=>s.k===key.k);
   const chains=(key,t)=>key.in==='fx'?[t?t.fx:Cut.film.fx]:(t?.clips||[]).map(c=>c.patch.fx);
-  function partOf(key,t){ if(key.in==='track') return t?t.name:'Whole film'; if(key.in==='scene') return SCENES[key.id].name; const [a,b]=key.id.split('/'); if(EFFECTS[a]) return EFFECTS[a].name;
+  function partOf(key,t){ if(key.in==='track') return t?t.name:'Whole film'; if(key.in==='clip') return 'Its clips'; if(key.in==='scene') return SCENES[key.id].name; const [a,b]=key.id.split('/'); if(EFFECTS[a]) return EFFECTS[a].name;
     const r=chains(key,t).map(l=>fxAt(l,a)).find(Boolean); return (r?.name||'Rack')+(b?': '+EFFECTS[b].name:''); }
   const entries=(f,where)=>f.fx?[[{in:where,id:f.id},f.name],...f.fx.map(q=>[{in:where,id:f.id+'/'+q.id},f.name+': '+EFFECTS[q.id].name])]:[[{in:where,id:f.id},EFFECTS[f.id].name+(f.on?'':' (off)')]];
   function parts(t){                         // the first menu: [group, [[key without control, name]]]
@@ -22,47 +22,52 @@ const Lanes = (() => {
     if(t) for(const c of t.clips){ c.patch.fx.forEach(f=>{ if(f.on||f.a||f.fx) entries(f,'clipfx').forEach(q=>inClips.set(q[0].id,q)); }); c.patch.layers.forEach(l=>scenes.set(l.scene,1)); }
     const list=t?t.fx:Cut.film.fx, up=f=>f.on||f.fx;
     return [[t?'This track':'Whole film',[[{in:'track',id:t?'track':'film'},t?'Track':'Film'],...list.filter(up).flatMap(f=>entries(f,'fx')),...list.filter(f=>!up(f)).flatMap(f=>entries(f,'fx'))]],
+      ...(t?.clips.length?[['Its clips',[[{in:'clip',id:'clip'},'Clip']]]]:[]),
       ...(scenes.size?[['Pictures in its clips',[...scenes.keys()].map(id=>[{in:'scene',id},SCENES[id].name])]]:[]),
       ...(inClips.size?[['Effects in its clips',[...inClips.values()].map(([k,n])=>[k,n.replace(' (off)','')])]]:[])];
   }
-  const controls=(key)=>key.in==='track'?(key.id==='film'?FILM_PARAMS:TRACK_PARAMS):key.in==='scene'?picSpecs(key.id):fxSpecs(key.id);
   function spans(key,t){                     // the stretches of time a lane covers, and what each one changes
     const s=specOf(key), end=Timeline.width();
     if(key.in==='track') return [{o:t||Cut.film,s,from:0,to:end,off:0}];
     if(key.in==='fx') return [{o:fxAt(t?t.fx:Cut.film.fx,key.id),s,from:0,to:end,off:0}];
-    return (t?.clips||[]).map(c=>({c,o:key.in==='scene'?c.patch.layers.find(l=>l.scene===key.id):fxAt(c.patch.fx,key.id)})).filter(q=>q.o&&(key.in==='scene'||q.o.on||q.o.a))
+    return (t?.clips||[]).map(c=>({c,o:key.in==='clip'?c:key.in==='scene'?c.patch.layers.find(l=>l.scene===key.id):fxAt(c.patch.fx,key.id)})).filter(q=>q.o&&(key.in!=='clipfx'||q.o.on||q.o.a))
       .map(({c,o})=>({o,s,clip:c,from:c.start,to:c.start+c.len,off:c.start-c.lead})).sort((a,b)=>a.from-b.from);
   }
   function drawn(t){                         // controls on this track that already have automation
     const out=[], add=(key,o)=>{ if(!o.a) return; for(const s of controls(key)) if(o.a[s.k]&&!out.some(q=>same(q,{...key,k:s.k}))) out.push({...key,k:s.k}); };
     const list=(l,where)=>l.forEach(f=>{ add({in:where,id:f.id},f); f.fx?.forEach(q=>add({in:where,id:f.id+'/'+q.id},q)); });
     add({in:'track',id:t?'track':'film'},t||Cut.film); list(t?t.fx:Cut.film.fx,'fx');
-    if(t) for(const c of t.clips){ c.patch.layers.forEach(l=>add({in:'scene',id:l.scene},l)); list(c.patch.fx,'clipfx'); }
+    if(t) for(const c of t.clips){ add({in:'clip',id:'clip'},c); c.patch.layers.forEach(l=>add({in:'scene',id:l.scene},l)); list(c.patch.fx,'clipfx'); }
     return out;
   }
   function keyFor(o){                        // which lane a control in the panel belongs to
     const f=Cut.film, inList=l=>{ for(const q of l){ if(q===o) return q.id; const i=q.fx?.find(x=>x===o); if(i) return q.id+'/'+i.id; } };
     if(o===f) return [null,{in:'track',id:'film'}]; let id=inList(f.fx); if(id) return [null,{in:'fx',id}];
     for(const t of f.tracks){ if(o===t) return [t,{in:'track',id:'track'}]; if(id=inList(t.fx)) return [t,{in:'fx',id}];
-      for(const c of t.clips){ if(c.patch.layers.includes(o)) return [t,{in:'scene',id:o.scene}]; if(id=inList(c.patch.fx)) return [t,{in:'clipfx',id}]; } }
+      for(const c of t.clips){ if(c===o) return [t,{in:'clip',id:'clip'}]; if(c.patch.layers.includes(o)) return [t,{in:'scene',id:o.scene}]; if(id=inList(c.patch.fx)) return [t,{in:'clipfx',id}]; } }
     return null;
   }
 
   // ---- showing and hiding
   const marked=t=>drawn(t).length>0, isOpen=t=>open.has(idOf(t));
-  function toggle(t,on=!isOpen(t)){ on?open.add(idOf(t)):open.delete(idOf(t)); Timeline.draw(); if(on) reveal(t); }
+  // Rows made thin: tracks by their id, 'sound', 'film', and lanes by their name. A thin track hides its lanes, and brings them back when it opens.
+  const isThin=id=>!!Cut.film.folded?.includes(id);
+  function thin(ids,on){ Cut.view(()=>{ const s=new Set(Cut.film.folded||[]); ids.forEach(id=>on?s.add(id):s.delete(id)); if(s.size) Cut.film.folded=[...s]; else delete Cut.film.folded; }); }
+  const tops=()=>[...Cut.film.tracks.map(t=>t.id),'sound','film'], allThin=()=>tops().every(isThin), thinAll=()=>thin(tops(),!allThin());
+  const unfold=t=>{ if(isThin(idOf(t))) thin([idOf(t)],false); };
+  function toggle(t,on=!isOpen(t)||isThin(idOf(t))){ on?open.add(idOf(t)):open.delete(idOf(t)); if(on) unfold(t); Timeline.draw(); if(on) reveal(t); }
   function toggleAll(every){                 // with nothing chosen, start on the track that has clips
-    let show=null; if(every===true){ const f=Cut.film.tracks, on=f.every(isOpen); open.clear(); if(!on) f.forEach(t=>open.add(t.id)); return Timeline.draw(); }
+    let show=null; if(every===true){ const f=Cut.film.tracks, on=f.every(isOpen); open.clear(); if(!on){ f.forEach(t=>open.add(t.id)); thin(f.map(t=>t.id),false); } return Timeline.draw(); }
     if(open.size) open.clear(); else { const f=Cut.film, r=Cut.cur(); show=r.track||f.tracks.findLast(t=>t.clips.length)||(r.kind==='film'?null:f.tracks.at(-1));
-      [...f.tracks,null].filter(marked).forEach(t=>open.add(idOf(t))); open.add(idOf(show)); if(r.kind==='film'&&f.fx.some(q=>q.on)) open.add('film'); }
+      [...f.tracks,null].filter(marked).forEach(t=>open.add(idOf(t))); open.add(idOf(show)); unfold(show); if(r.kind==='film'&&f.fx.some(q=>q.on)) open.add('film'); }
     Timeline.draw(); if(open.size) reveal(show); }
   // Bring a lane into view, moving up and down only.
   function into(e){ const b=Timeline.box; if(!e||!b) return; const r=e.getBoundingClientRect(), q=b.getBoundingClientRect(), top=q.top+34; if(r.bottom>q.bottom) b.scrollTop+=Math.min(r.bottom-q.bottom,r.top-top); else if(r.top<top) b.scrollTop-=top-r.top; }
   const reveal=t=>into($('row-'+idOf(t))?.nextElementSibling);
   // From the panel: put this control on a lane, ready to draw.
-  function automate(o,k){ const q=keyFor(o); if(!q) return; const [t,part]=q, key={...part,k}; open.add(idOf(t)); if(!drawn(t).some(d=>same(d,key))) chosen.set(idOf(t),key); Timeline.draw(); const row=$('dock').querySelector(`.auto[data-key="${name(t,key)}"]`); into(row); row?.classList.add('flash'); }
+  function automate(o,k){ const q=keyFor(o); if(!q) return; const [t,part]=q, key={...part,k}; open.add(idOf(t)); unfold(t); if(isThin(name(t,key))) thin([name(t,key)],false); if(!drawn(t).some(d=>same(d,key))) chosen.set(idOf(t),key); Timeline.draw(); const row=$('dock').querySelector(`.auto[data-key="${name(t,key)}"]`); into(row); row?.classList.add('flash'); }
   // Touching a control while its lanes are open brings it up, so it can be drawn straight away.
-  function touched(o,k){ const q=keyFor(o); if(!q||!open.has(idOf(q[0]))) return; const key={...q[1],k}; if(drawn(q[0]).some(d=>same(d,key))||same(chosen.get(idOf(q[0])),key)) return; chosen.set(idOf(q[0]),key); refresh(); }
+  function touched(o,k){ const q=keyFor(o); if(!q||!open.has(idOf(q[0]))||isThin(idOf(q[0]))) return; const key={...q[1],k}; if(drawn(q[0]).some(d=>same(d,key))||same(chosen.get(idOf(q[0])),key)) return; chosen.set(idOf(q[0]),key); refresh(); }
   function clear(t,key){ for(const q of spans(key,t)) drop(q); Cut.commit(); UI.draw(); }
   const name=(t,key)=>[idOf(t),key.in,key.id,key.k].join('-');
 
@@ -78,23 +83,23 @@ const Lanes = (() => {
       el('select',{id:'au-ctl-'+id,'aria-label':'Which control',onchange:e=>set({...key,k:e.target.value})},controls(key).map(s=>el('option',{value:s.k,selected:s.k===key.k},s.label)))];
   }
   function row(t,key,fixed){
-    const s=specOf(key), wrap=Timeline.lane({class:'lane curve'}), list=spans(key,t), w=Timeline.width(), X=b=>(b*Timeline.ppb).toFixed(1), g=node('svg',{width:(w*Timeline.ppb).toFixed(),height:H}); wrap.append(g);
+    const id=name(t,key), slim=fixed&&isThin(id), s=specOf(key), wrap=Timeline.lane({class:'lane curve'}), list=spans(key,t), w=Timeline.width(), X=b=>(b*Timeline.ppb).toFixed(1), g=node('svg',{width:(w*Timeline.ppb).toFixed(),height:slim?THIN-1:H,...(slim?{viewBox:`0 0 ${(w*Timeline.ppb).toFixed()} ${H}`,preserveAspectRatio:'none'}:{})}); wrap.append(g);
     let last=0;
     list.forEach((q,n)=>{
       if(q.from>last+.01) wrap.append(el('i',{class:'outside',style:`left:${X(last)}px;width:${X(q.from-last)}px`})); last=Math.max(last,q.to);
       const pts=get(q), d=trace(q).flatMap(z=>z.p).map(([x,y],i)=>`${i?'L':'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
       if(pts) g.append(node('path',{class:'fill',d:`${d}V${H}H${X(q.from)}Z`})); g.append(node('path',{class:pts?'line':'line idle',d}));
-      pts?.forEach((p,i)=>{ const x=p[0]+q.off; if(x<q.from-.01||x>q.to+.01) return; const c=node('g',{class:'dot'+(isPoint(q,p)?' chosen':''),'data-n':n,'data-i':i,'data-x':x,transform:`translate(${X(x)} ${Yf(frac(s,p[1])).toFixed(1)})`}); c.append(node('circle',{r:4})); g.append(c); });
+      if(!slim) pts?.forEach((p,i)=>{ const x=p[0]+q.off; if(x<q.from-.01||x>q.to+.01) return; const c=node('g',{class:'dot'+(isPoint(q,p)?' chosen':''),'data-n':n,'data-i':i,'data-x':x,transform:`translate(${X(x)} ${Yf(frac(s,p[1])).toFixed(1)})`}); c.append(node('circle',{r:4})); g.append(c); });
     });
     if(last<w) wrap.append(el('i',{class:'outside',style:`left:${X(last)}px;right:0`}));
-    wrap.append(el('span',{class:'ends'},el('span',{},words(s,s.max)),el('span',{},words(s,s.min))));
+    if(!slim) wrap.append(el('span',{class:'ends'},el('span',{},words(s,s.max)),el('span',{},words(s,s.min))));
     if(!fixed&&!list.some(q=>q.o.a?.[s.k])) wrap.append(el('em',{},list.length?'Click the line to add a point':'No clip on this track has this'));
-    wrap.lane={t,key,s,list,id:name(t,key)}; wrap.dataset.i='lane';
-    return el('div',{class:'rowt auto'+(fixed?'':' offer'),'data-key':name(t,key)},Timeline.head(false,fixed?[el('div',{class:'what'},el('span',{},partOf(key,t)),el('b',{},s.label)),
+    wrap.lane={t,key,s,list,id,slim}; wrap.dataset.i=slim?'lane.thin':'lane';
+    return el('div',{class:'rowt auto'+(fixed?'':' offer')+(slim?' thin':''),'data-key':id},Timeline.head(false,fixed?[Timeline.arrow('fl-'+id,!slim,`${partOf(key,t)}: ${s.label}`,()=>thin([id],!slim)),el('div',{class:'what'},el('span',{},partOf(key,t)),el('b',{},s.label)),
       el('button',{class:'x','aria-label':`Clear automation for ${s.label}`,title:'Clear this automation (Ctrl Delete)',onclick:()=>clear(t,key)},svg(16,'M4 4l8 8M12 4l-8 8'))]:el('div',{class:'menus'},menus(t,key))),wrap);
   }
   function rows(t){                          // everything under one track
-    if(!isOpen(t)) return []; const id=idOf(t), done=drawn(t); let key=chosen.get(id);
+    if(!isOpen(t)||isThin(idOf(t))) return []; const id=idOf(t), done=drawn(t); let key=chosen.get(id);
     const good=k=>k&&parts(t).some(g=>g[1].some(q=>q[0].in===k.in&&q[0].id===k.id))&&specOf(k);
     if(good(key)&&done.some(d=>same(d,key))){ chosen.set(id,key=null); }
     if(!good(key)&&!done.length) key={in:'track',id:t?'track':'film',k:(t?TRACK_PARAMS:FILM_PARAMS)[0].k};
@@ -188,11 +193,11 @@ const Lanes = (() => {
       ()=>{ settle(gs); if(gs.length===1&&g.move.size===1) setPoint(L,ref.q,...end); if(moved||!click) done(); else click(); });
   }
   // What is under the pointer. Moving over a lane and pressing on it both ask here, so what is shown is what a press will do.
-  //   kind: dot (a point), line (add one here), lift (the same, inside a highlight that can be dragged), bend, stretch, draw, time (marker and highlighting) or none
+  //   kind: dot (a point), line (add one here), lift (the same, inside a highlight that can be dragged), bend, stretch, draw, time (cursor and highlighting) or none
   const REACH=12;
   function hit(L,box,e,plain){
     const at=Timeline.beatAt(e), y=e.clientY-box.top, x=at*Timeline.ppb, q=spanAt(L,at), s=L.s, A=Area.on(L.id), within=!!A&&at>=A.a-eps&&at<=A.b+eps, z={at,q,A,within,kind:q?'time':'none'};
-    if(pencil&&!plain) return {...z,kind:q?'draw':'none'};
+    if(L.slim) return z; if(pencil&&!plain) return {...z,kind:q?'draw':'none'};
     let d=e.pointerType==='touch'?20:11, dot=null; for(const q of L.list) (get(q)||[]).forEach((p,i)=>{ const b=p[0]+q.off; if(b<q.from-.01||b>q.to+.01) return; const f=Math.hypot(b*Timeline.ppb-x,Yf(frac(s,p[1]))-y); if(f<d){ d=f; dot={q,i}; } });
     if(dot) return {...z,...dot,kind:'dot'};
     const h=nearest(L,x,y), P=h.q&&get(h.q); if(h.d>14) return z;
@@ -206,7 +211,7 @@ const Lanes = (() => {
   let fresh=-1e9;                            // when a point was last added, so that the second click of a double-click does not take it away
   function down(e,lane,twice){
     e.preventDefault(); document.activeElement?.blur?.(); showSpot(null); const L=lane.lane, s=L.s, box=lane.getBoundingClientRect(), val=m=>V(s,m.clientY-box.top), hnd=e.target.closest('.hnd'); if(hnd) return warp(e,L,Area.on(L.id),hnd.dataset.h);
-    const {kind,at,q,i,A,within,b,v}=hit(L,box,e), P=q&&get(q); if(kind!=='dot') point=null;
+    if(L.slim&&twice) return thin([L.id],false); const {kind,at,q,i,A,within,b,v}=hit(L,box,e), P=q&&get(q); if(kind!=='dot') point=null;
     if(kind==='draw'){ Area.at(L.id); own(q); wake(L,q); let was=null, wv=0; const go=m=>{ const b=clamp(Timeline.beatAt(m),q.from,q.to), v=val(m); stroke(q,was??b,was===null?v:wv,b,v,m); was=b; wv=v; say(m,read(s,b,v)); Cut.touch(); }; go(e); return Timeline.hold(go,done); }
     if(kind==='dot'){ const x=P[i][0]+q.off, many=A&&x>=A.a-eps&&x<=A.b+eps; Area.at(L.id,many);
       return haul(e,L,many?Area.lanes().flatMap(l=>inside(l,A)):[{q,move:new Set([i])}],{q,i},{area:many&&A,click:()=>{ if(twice&&e.timeStamp-fresh>700) return unpoint(q,i); say(null,''); Area.at(L.id); setPoint(L,q,P[i][0],P[i][1]); if(e.timeStamp-fresh<=700) return done(); refresh(); Timeline.state(); }}); }
@@ -257,11 +262,11 @@ const Lanes = (() => {
       if(s.opts) items.push(...(s.opts.length<=9?s.opts.map((n,k)=>[n,()=>set(k),k===p[1]]).slice(s.from||0):[]));
       else items.push(['Edit value',()=>UI.ask(X,Y,s.label,show(s,p[1]),t=>{ const v=parseFloat(t.replace(',','.')); if(isFinite(v)) set(clamp(v,s.min,s.max)); })],['Back to the usual setting',()=>set(s.def)]);
       items.push(['Delete this point',()=>unpoint(q,i),false,'Double-click']); return items; }
-    if(A&&b>=A.a&&b<=A.b) items.push(...Area.menu(),['Simplify',()=>simplify(L,A)]); else { if(!q) return []; Area.at(L.id); Cut.place(Timeline.toEdges(b,null,e)); A=null; items.push(['Add a point here',()=>{ add(L,q,b,value(q,b)); done(); },false,'Double-click'],['Paste',Area.paste,!Area.full,'Ctrl V']); }
-    const g=Math.max(Timeline.grid(),.25), a=A?A.a:Math.floor(b/g+eps)*g, z=A?A.b:a+g; if(!stepped(s)) items.push(...SHAPE.map(([n,p])=>['Draw: '+n.toLowerCase(),()=>shape(L,a,z,p)]));
-    if(L.list.some(get)) items.push(['Clear all of this automation',()=>clear(L.t,L.key),false,'Ctrl Delete']); if(q) items.push(...Midi.items(q.o,s.k)); return items; }
+    if(L.slim) items.push(['Unfold',()=>thin([L.id],false),false,'Double-click']); if(A&&b>=A.a&&b<=A.b) items.push(...Area.menu(),['Simplify',()=>simplify(L,A)]); else { if(!q) return []; Area.at(L.id); Cut.place(Timeline.toEdges(b,null,e)); A=null; items.push(['Add a point here',()=>{ add(L,q,b,value(q,b)); done(); },false,'Double-click'],['Paste',Area.paste,!Area.full,'Ctrl V']); }
+    const g=Math.max(Timeline.grid(),.25), a=A?A.a:Math.floor(b/g+eps)*g, z=A?A.b:a+g; if(!stepped(s)&&!L.slim) items.push(...SHAPE.map(([n,p])=>['Draw: '+n.toLowerCase(),()=>shape(L,a,z,p)]));
+    if(L.list.some(get)) items.push(['Clear all of this automation',()=>clear(L.t,L.key),false,'Ctrl Delete'],...(L.slim?[]:[['Fold this lane',()=>thin([L.id],true)]])); if(q) items.push(...Midi.items(q.o,s.k)); return items; }
   // Automation that belongs to tracks and the whole film, for commands that open or close gaps in time.
   const wide=()=>[...Cut.film.tracks,null].flatMap(t=>drawn(t).filter(k=>k.in==='track'||k.in==='fx').map(k=>({t,key:k,q:spans(k,t)[0]})));
-  return {refresh,keyFor,fxAt,specOf,partOf,down,over,menu,take,give,wipe,slide,wide,put,clear,spans,toggle,toggleAll,automate,touched,isOpen,marked,open,leave,removePoint,unpick,get point(){return hasPoint();},
+  return {refresh,keyFor,fxAt,specOf,partOf,down,over,menu,take,give,wipe,slide,wide,put,clear,spans,toggle,toggleAll,automate,touched,isOpen,marked,isThin,thin,thinAll,allThin,open,leave,removePoint,unpick,get point(){return hasPoint();},
     get pencil(){return pencil;},set pencil(v){ pencil=v; $('dock').classList.toggle('pencil',v); }};
 })();

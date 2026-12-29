@@ -1,7 +1,7 @@
 // The cutting room: holds the film being edited, works out every frame of it, plays it, and keeps it safe.
 // A frame depends only on its place in the film, so playing, scrubbing and exporting all show the same picture.
 const Cut = (() => {
-  const $=id=>document.getElementById(id), STEP=1/24, SPEED=LAYER_PARAMS.find(s=>s.k==='speed'), OFFS=[0,.3,.6,0];
+  const $=id=>document.getElementById(id), STEP=1/24, SPEED=LAYER_PARAMS.find(s=>s.k==='speed'), [PACE]=CLIP_PARAMS, [LEVEL,T_SPEED]=TRACK_PARAMS, [LIGHT,F_SPEED]=FILM_PARAMS, OFFS=[0,.3,.6,0];
   let film=null, sel={kind:'film'}, T=0, mark=0, playing=false, on=false, busy=false, dirty=true, shown=null, engine=null, cv=null; const detail=new Detail();
   const eardata=new Uint8Array(Ear.W*Ear.H);
   const bs=()=>60/film.bpm;                 // seconds in a beat
@@ -10,7 +10,7 @@ const Cut = (() => {
   const byId=id=>{ for(const t of film.tracks){ if(t.id===id) return {kind:'track',track:t}; const clip=t.clips.find(c=>c.id===id); if(clip) return {kind:'clip',track:t,clip}; } const clip=film.sound.clips.find(c=>c.id===id); return clip?{kind:'sound',clip}:{kind:'film'}; };
   const cur=()=>{ if(sel.kind==='film') return sel; const r=byId(sel.id); if(r.kind==='film') sel={kind:'film'}; return r; };
   function select(kind,id){ sel=kind==='film'||kind==='sounds'?{kind:'film'}:{kind,id}; now_=null; }
-  const clipWith=o=>{ for(const t of film.tracks) for(const c of t.clips) if(c.patch.layers.includes(o)||flatFx(c.patch.fx).includes(o)) return [c,t]; return [null,film.tracks.find(t=>t===o||flatFx(t.fx).includes(o))]; };
+  const clipWith=o=>{ for(const t of film.tracks) for(const c of t.clips) if(c===o||c.patch.layers.includes(o)||flatFx(c.patch.fx).includes(o)) return [c,t]; return [null,film.tracks.find(t=>t===o||flatFx(t.fx).includes(o))]; };
   const target=()=>{ const r=cur(); return r.kind==='clip'?r.clip.patch:r.kind==='track'?{layers:[],fx:r.track.fx,movers:film.movers}:{layers:[],fx:film.fx,movers:film.movers}; };
 
   // ---- the state of everything at a moment
@@ -19,25 +19,31 @@ const Cut = (() => {
     moversInto(out,movers,(i,m)=>clockOf(m,i,sec,local)); return Sound.at(film,sec,out);
   }
   let soundSig='', reacting=0, rev=0, stale=true;      // rev: goes up with every change to the film. stale: some small pictures may be out of date
+  // What a clip's own speed, its track's and the film's come to: k, the steady part, and those that change over time.
+  const NONE={k:1,moving:[]}, handed=(o,s)=>HELD.size>0&&HELD.get(o)?.[s.k]!==undefined;
+  function gears(clip,track){ let k=1; const moving=[]; for(const [o,s] of [[clip,PACE],[track,T_SPEED],[film,F_SPEED]]) if(o){ if(o.m[s.k]||o.a?.[s.k]||handed(o,s)) moving.push([o,s]); else k*=o.p[s.k]; } return {k,moving,linked:moving.some(([o,s])=>o!==clip&&o.m[s.k])}; }
+  // How far a clock moves in a second, at local second u of what starts at second base.
+  const tmp={}, tmp2={}, own_={move:1,age:1,react:0,when:0}, wide_={move:1,age:1,react:0,when:0};
+  function rateAt(o,s,g,push,u,base,movers){
+    own_.when=u/bs(); own_.react=reacting; let v=live(o,s,srcAt(movers,base+u,u,tmp),own_)*g.k*(push?1+reacting*(.9*tmp.level+.5*tmp.hit):1); if(!g.moving.length) return v;
+    own_.react=0; wide_.when=own_.when+base/bs(); if(g.linked) srcAt(film.movers,base+u,base+u,tmp2); for(const [q,s] of g.moving) v*=s===PACE?live(q,s,tmp,own_):live(q,s,g.linked?tmp2:null,wide_); return v; }
   // How far a clock has run by local second ls. Exact when the speed is steady; otherwise added up in small
   // steps from the start of the clip and remembered, so the answer is the same however you got there.
-  const runs=new WeakMap(), tmp={};
-  function run(o,s,x0,k,push,ls,base,movers){
+  const runs=new WeakMap();
+  function run(o,s,x0,g,push,ls,base,movers){
     const link=o.m[s.k], drawn=o.a?.[s.k]; push=push&&reacting>0;
-    const hand=HELD.size>0&&!!HELD.get(o)?.[s.k]; if(!link&&!drawn&&!push&&!hand) return x0+ls*o.p[s.k]*k;
-    let r=runs.get(o); if(!r||r.rev!==rev||r.k!==k||r.base!==base||r.movers!==movers){     // something was changed since: is it something this clock depends on?
-      const sig=JSON.stringify([o.p[s.k],link,drawn,movers,k,base,film.bpm,reacting,film.smooth,push||link?soundSig:0]); if(!r||r.sig!==sig&&!hand) runs.set(o,r={sig,n:0,x:0}); Object.assign(r,{rev,k,base,movers}); if(hand) r.sig=''; }      // turned by hand it runs on from where it is, and is added up afresh afterwards
+    const hand=HELD.size>0&&(!!HELD.get(o)?.[s.k]||g.moving.some(([q,s])=>handed(q,s))); if(!link&&!drawn&&!push&&!hand&&!g.moving.length) return x0+ls*o.p[s.k]*g.k;
+    let r=runs.get(o); if(!r||r.rev!==rev||r.k!==g.k||r.base!==base||r.movers!==movers){     // something was changed since: is it something this clock depends on?
+      const sig=JSON.stringify([o.p[s.k],link,drawn,movers,g.k,g.moving.map(([q,s])=>[s.k,q.p[s.k],q.m[s.k],q.a?.[s.k]]),g.linked&&film.movers,base,film.bpm,reacting,film.smooth,push||link||g.moving.some(([q,s])=>q.m[s.k])?soundSig:0]); if(!r||r.sig!==sig&&!hand) runs.set(o,r={sig,n:0,x:0}); Object.assign(r,{rev,k:g.k,base,movers}); if(hand) r.sig=''; }      // turned by hand it runs on from where it is, and is added up afresh afterwards
     if(r.n*STEP>ls+1e-9) r.n=r.x=0;
-    const e={move:1,age:1,react:reacting,when:0};
-    const rate=u=>{ e.when=u/bs(); const q=srcAt(movers,base+u,u,tmp); return live(o,s,q,e)*k*(push?1+reacting*(.9*q.level+.5*q.hit):1); };
-    const N=Math.floor(ls/STEP+1e-6); while(r.n<N){ r.x+=rate((r.n+.5)*STEP)*STEP; r.n++; }
-    const rest=ls-N*STEP; return x0+r.x+(rest>1e-6?rate(N*STEP+rest/2)*rest:0);
+    const N=Math.floor(ls/STEP+1e-6); while(r.n<N){ r.x+=rateAt(o,s,g,push,(r.n+.5)*STEP,base,movers)*STEP; r.n++; }
+    const rest=ls-N*STEP; return x0+r.x+(rest>1e-6?rateAt(o,s,g,push,N*STEP+rest/2,base,movers)*rest:0);
   }
   function envFor(clip,track,beat){
-    const lb=clip?beat-clip.start+clip.lead:beat, ls=lb*bs(), sec=beat*bs(), base=sec-ls, movers=clip?clip.patch.movers:film.movers, pace=clip?clip.pace:1;
+    const lb=clip?beat-clip.start+clip.lead:beat, ls=lb*bs(), sec=beat*bs(), base=sec-ls, movers=clip?clip.patch.movers:film.movers, gear=clip?gears(clip,track):NONE;
     const env={t:20+ls,frame:Math.round(sec*film.fps),src:srcAt(movers,sec,ls,{}),move:1,age:1,react:reacting,when:lb,hk:(clip||track)?.id+':',
-      clock:f=>{ const s=EFFECTS[f.id].params.find(s=>s.k==='speed'); return s?run(f,s,0,1,false,ls,base,movers):env.t; },
-      phase:l=>run(l,SPEED,l.seed,pace,!SCENES[l.scene].own,ls,base,movers),
+      clock:f=>{ const s=EFFECTS[f.id].params.find(s=>s.k==='speed'); return s?run(f,s,0,NONE,false,ls,base,movers):env.t; },
+      phase:l=>run(l,SPEED,l.seed,gear,!SCENES[l.scene].own,ls,base,movers),
       media:clip?l=>slotFor(clip,l)?.tex?slotFor(clip,l):null:null};
     env.phases=i=>moverPhase(movers[i],clockOf(movers[i],i,sec,ls));
     return env;
@@ -58,14 +64,15 @@ const Cut = (() => {
   function freeSlot(k){ const s=slots.get(k); if(!s) return; slots.delete(k); s.exact?.close(); if(s.el){ s.el.onseeked=null; s.el.pause(); s.el.removeAttribute('src'); s.el.load(); } if(s.tex) engine.gl.deleteTexture(s.tex); }
   const owns=c=>c.patch.layers.filter(l=>l.on&&SCENES[l.scene].own);
   const active=beat=>lit(film).flatMap(t=>t.clips.filter(c=>!c.off&&beat>=c.start&&beat<c.start+c.len));
-  const want=(s,c,l,beat)=>{ const d=s.el.duration||1, t=envFor(c,null,beat).phase(l); return clamp(((t%d)+d)%d,0,Math.max(0,d-.02)); };
+  const trackOf=c=>film.tracks.find(t=>t.clips.includes(c));
+  const want=(s,c,l,beat)=>{ const d=s.el.duration||1, t=envFor(c,trackOf(c),beat).phase(l); return clamp(((t%d)+d)%d,0,Math.max(0,d-.02)); };
   const take=s=>{ if(s.el&&s.el.readyState>=2&&!s.el.seeking&&(s.at!==s.el.currentTime||!s.tex)){ engine.upload(s,s.el,s.el.videoWidth,s.el.videoHeight); s.at=s.el.currentTime; } };
   function rollMedia(beat){                  // while watching: let videos play, and correct them when they drift
     const soon=playing?2/bs():0, here=active(beat);
     for(const t of lit(film)) for(const c of t.clips){ if(c.off||beat<c.start-soon||beat>=c.start+c.len) continue;
       for(const l of owns(c)){ const s=slot(c,l); if(!s?.el||s.el.readyState<1) continue;
         const inside=here.includes(c), w=want(s,c,l,Math.max(beat,c.start)), e=s.el;
-        if(playing&&inside){ const v=live(l,SPEED,{},{move:0,age:1,react:0,when:beat-c.start+c.lead})*c.pace;
+        if(playing&&inside){ const u=(beat-c.start+c.lead)*bs(), v=rateAt(l,SPEED,gears(c,t),false,u,beat*bs()-u,c.patch.movers);
           if(v<.06){ e.pause(); if(!e.seeking&&Math.abs(e.currentTime-w)>.03) e.currentTime=w; }
           else { const off=w-e.currentTime, far=Math.abs(off)>.3&&Math.abs(off)<(e.duration||1)-.3;   // small gaps are closed by running a little fast or slow
             e.playbackRate=clamp(v*(1+(Math.abs(off)<.3?clamp(off*1.5,-.3,.3):0)),.0625,8); if(e.paused) e.play().catch(()=>{}); if(far&&!e.seeking) e.currentTime=w+.04; } }
@@ -109,10 +116,10 @@ const Cut = (() => {
       here.forEach((c,n)=>{ const w=weight(c,here.slice(0,n),beat), e=envFor(c,t,beat), p=engine.chain(c.patch.fx,engine.compose(c.patch,rig,e),rig,e), all=w+cover*(1-w);
         if(here.length===1) pic=p; else { if(!n) engine.wipe(a); engine.draw('p:mix',b,[a,p],{uP:[0,all>0?w/all:0]}); [a,b]=[b,a]; pic=a; } cover=all; });
       const te={...fe,hk:t.id+':'}; pic=engine.chain(t.fx,pic,rig,te);
-      engine.draw('p:mix',alt,[acc,pic],{uP:[under?t.blend:0,cover*live(t,TRACK_PARAMS[0],te.src,{...te,react:0})]}); [acc,alt]=[alt,acc]; under=true;
+      engine.draw('p:mix',alt,[acc,pic],{uP:[under?t.blend:0,cover*live(t,LEVEL,te.src,{...te,react:0})]}); [acc,alt]=[alt,acc]; under=true;
     }
     const out=engine.chain(film.fx,acc,rig,{...fe,hk:'film:'});
-    engine.end(out,fe.frame,2**(live(film,FILM_PARAMS[0],fe.src,{...fe,react:0})+.15*reacting*fe.src.hit)*1.1); return true;
+    engine.end(out,fe.frame,2**(live(film,LIGHT,fe.src,{...fe,react:0})+.15*reacting*fe.src.hit)*1.1); return true;
   }
   let keys_=null, keysAt=-1; const keysOf=()=>keysAt===rev&&keys_?keys_:(keysAt=rev,keys_=keysNow()), keysNow=()=>{ const k=new Set(['p:mix']); film.tracks.forEach(t=>{ t.clips.forEach(c=>engine.keysFor(c.patch).forEach(q=>k.add(q))); engine.keysFor({layers:[],fx:t.fx}).forEach(q=>k.add(q)); }); engine.keysFor({layers:[],fx:film.fx}).forEach(q=>k.add(q)); return [...k]; };
   const echoing=beat=>[film.fx,...lit(film).map(t=>t.fx),...active(beat).map(c=>c.patch.fx)].some(l=>flatFx(l).some(f=>f.on&&EFFECTS[f.id]?.history));
@@ -131,9 +138,9 @@ const Cut = (() => {
   let prev=0, now_=null;
   function sound(){ if(playing) Sound.play(film,T*bs()); }
   const now=()=>{ if(!playing) return T; const L=film.loop; return Math.min(Math.max(T,Sound.now()/bs()),L.on&&L.b-L.a>.1?L.b:filmEnd(film)); };       // the playhead between two frames
-  // Playing starts from the marker, or carries on from where it stopped if cont is set.
+  // Playing starts from the cursor, or carries on from where it stopped if cont is set.
   function play(v=!playing,cont){ if(busy||v===playing) return; if(v){ const from=cont?T:mark; if(from!==T){ T=from; now_=null; engine?.forget(); } if(T>=filmEnd(film)-1e-6) T=0; } if(!v){ Rec.stop(); HELD.clear(); } playing=v; if(v){ sound(); detail.fresh(); } else { Sound.stop(); sense(); } Timeline.state(); }
-  // place moves the marker; the picture follows unless it is playing or told to stay
+  // place moves the cursor; the picture follows unless it is playing or told to stay
   function place(beat,stay){ mark=Math.max(0,beat); if(playing||stay) Timeline.playhead(T,true); else seek(mark); }
   function seek(beat){ if(Rec.on) Rec.wrap(now()); T=mark=Math.max(0,beat); now_=null; dirty=true; engine?.forget(); if(playing) sound(); Timeline.playhead(T); }
   function tick(now){
@@ -182,7 +189,8 @@ const Cut = (() => {
   function commit(){ if(Rec.on){ sense(); return Timeline.draw(); } const s=pack(), was=soundSig; sense(); if(s!==last){ if(last) past.push(last); if(past.length>120) past.shift(); ahead.length=0; last=s; keep(); if(playing&&was!==soundSig) sound(); } Timeline.draw(); }
   const touch=()=>{ sense(); Timeline.curves(); };
   let stirred=0; const stir=()=>{ if(!playing) return touch(); sense(); const t=performance.now(); if(t-stirred>150){ stirred=t; Timeline.curves(); } };       // the same while playing, when drawing the lanes at every turn of a dial would hold up the film
-  function back(s,to){ if(!s) return false; to.push(last); last=s; const f=film; film=cleanFilm(JSON.parse(s)); if(f.bpm!==film.bpm){ T*=film.bpm/f.bpm; mark*=film.bpm/f.bpm; } HELD.clear(); sense(); keep(); if(playing) sound(); resize(); Timeline.draw(); UI.draw(); return true; }
+  function view(f){ if(Rec.on){ f(); return Timeline.draw(); } if(pack()!==last) commit(); f(); last=pack(); keep(); Timeline.draw(); }        // changes how the film is laid out on the screen: kept with it, but nothing to undo
+  function back(s,to){ if(!s) return false; to.push(last); const f=film; film=cleanFilm(JSON.parse(s)); if(f.folded) film.folded=f.folded; else delete film.folded; last=pack(); if(f.bpm!==film.bpm){ T*=film.bpm/f.bpm; mark*=film.bpm/f.bpm; } HELD.clear(); sense(); keep(); if(playing) sound(); resize(); Timeline.draw(); UI.draw(); return true; }
   const undo=()=>{ Rec.stop(); return back(past.pop(),ahead)||UI.say('Nothing to undo'); }, redo=()=>{ Rec.stop(); return back(ahead.pop(),past)||UI.say('Nothing to redo'); };
 
   // ---- curves drawn on the timeline
@@ -207,7 +215,7 @@ const Cut = (() => {
     const r=cur(), track=where.track||r.track||film.tracks.at(-1);
     const patch=cleanPatch(info?{name:info.name.replace(/\.[^.]+$/,''),layers:[{scene:'own',file:info.id}]}:item.scene?plain(item.scene):item.patch);
     const len=info?.kind==='video'&&info.dur?info.dur/bs():film.bar*(info?4:8);
-    const c={id:uid(),name:patch.name,start:0,len,lead:0,in:0,out:0,pace:1,patch}; c.start=dropped?where.start:free(track.clips,mark,len);
+    const c={id:uid(),name:patch.name,start:0,len,lead:0,in:0,out:0,...cleanParams({},CLIP_PARAMS),patch}; c.start=dropped?where.start:free(track.clips,mark,len);
     track.clips.push(c); select('clip',c.id); commit(); if(!playing) seek(dropped?Math.max(c.start,Math.min(T,c.start+c.len-.01)):c.start); UI.draw(); return c;
   }
   function remove(){ const r=cur(); if(r.kind==='film') return; if(r.kind==='clip') r.track.clips.splice(r.track.clips.indexOf(r.clip),1); else if(r.kind==='sound') film.sound.clips.splice(film.sound.clips.indexOf(r.clip),1); else { if(film.tracks.length<2) return UI.say('A film needs one track'); film.tracks.splice(film.tracks.indexOf(r.track),1); }
@@ -234,11 +242,11 @@ const Cut = (() => {
     const t=songOf(c); if(!t) return; const B=film.bar; let d=-(((c.start+(t.first-c.lead)/bs())%B+B)%B); if(d<-B/2) d+=B; const all=film.sound.clips.filter(q=>q.file===c.file); if(all.some(q=>q.start+d<-.02)) d+=B; all.forEach(q=>q.start=Math.max(0,q.start+d)); }
   async function follow(c){                  // give the film the tempo of this song
     const info=film.files.find(f=>f.id===c.file); if(!info||!Sound.has(info.id)) return; if(!info.beat) UI.say('Finding the beat'); const t=await gauge(info); if(!film.sound.clips.includes(c)) return;
-    if(!t.ok){ commit(); UI.draw(); return UI.say('No clear beat in this one. Type the tempo by hand, click the first beat of a bar and press Bar starts at marker.'); } tempo(clamp(t.bpm,30,300)); align(c); commit(); UI.draw(); UI.say(`The film is at ${bpmText(t.bpm)} beats a minute`); }
+    if(!t.ok){ commit(); UI.draw(); return UI.say('No clear beat in this one. Type the tempo by hand, click the first beat of a bar and press Bar starts at cursor.'); } tempo(clamp(t.bpm,30,300)); align(c); commit(); UI.draw(); UI.say(`The film is at ${bpmText(t.bpm)} beats a minute`); }
   function octave(c,k){ const t=songOf(c), v=film.bpm*k; if(!t||v<30||v>300) return; const mine=Math.abs(t.bpm/film.bpm-1)<.01; tempo(v); if(mine) t.bpm=v; align(c); commit(); UI.draw(); }     // count it twice as fast, or half
   function shiftBar(c,k){ const t=songOf(c); if(!t) return; const bar=film.bar*60/t.bpm; t.first=+((t.first+k*60/t.bpm+bar)%bar).toFixed(4); align(c); commit(); UI.draw(); }                          // the bar starts a beat later or earlier
-  async function barHere(c){                 // the marker is on the first beat of a bar
-    const info=film.files.find(f=>f.id===c.file), x=mark; if(x<c.start-1e-6||x>c.start+c.len) return UI.say('Click the first beat of a bar in the song first. Hold Alt to place the marker exactly.'); const at=c.lead+(x-c.start)*bs(); const t=await gauge(info), was=c.start;
+  async function barHere(c){                 // the cursor is on the first beat of a bar
+    const info=film.files.find(f=>f.id===c.file), x=mark; if(x<c.start-1e-6||x>c.start+c.len) return UI.say('Click the first beat of a bar in the song first. Hold Alt to place the cursor exactly.'); const at=c.lead+(x-c.start)*bs(); const t=await gauge(info), was=c.start;
     if(!t.ok) Object.assign(t,{bpm:film.bpm,ok:1}); const bar=film.bar*60/t.bpm; t.first=+(at%bar).toFixed(4); align(c); commit(); place(Math.max(0,x+c.start-was)); UI.draw(); UI.say('That is now the start of a bar'); }
   const bpmText=v=>String(+v.toFixed(2));
 
@@ -302,7 +310,7 @@ const Cut = (() => {
   async function open(){
     if(on||!App.engine) return; engine=App.engine; cv=$('screen');
     if(!film){ let saved=null, broken=false; try{ const s=await Vault.get('film','now'); saved=s?JSON.parse(s):null; }catch{ broken=true; } film=cleanFilm(saved||blank());
-      if(!saved){ const p=structuredClone(App.patch); film.tracks[1].clips.push({id:uid(),name:p.name,start:0,len:film.bar*8,lead:0,in:0,out:0,pace:1,patch:cleanPatch(p)}); }
+      if(!saved){ const p=structuredClone(App.patch); film.tracks[1].clips.push({id:uid(),name:p.name,start:0,len:film.bar*8,lead:0,in:0,out:0,...cleanParams({},CLIP_PARAMS),patch:cleanPatch(p)}); }
       last=pack(); if(!saved&&!broken) Files.untouched(last); fetchFiles();
       if(saved) versions().then(v=>Vault.sweep(new Set([film,...v.map(q=>JSON.parse(q.film))].flatMap(q=>q.files.map(f=>f.id))))).catch(()=>{}); }      // throw away files nothing uses, but never on a guess
     if(Ear.on) App.deaf(); if(document.fullscreenElement) document.exitFullscreen();
@@ -313,7 +321,7 @@ const Cut = (() => {
 
   const forget=()=>{ past.length=ahead.length=0; Sound.only(new Set(film.files.map(f=>f.id))); Timeline.draw(); };      // no undoing back into the film that was open before
 
-  return {open,close,away,forget,peek,versions,recall:v=>swap(JSON.parse(v.film)),tick,resize,play,seek,select,cur,byId,ctx,target,commit,touch,stir,turn,value,now,undo,redo,dropCurve,addFx,addRack,add,addFiles,remove,halve,copyTrack,place,tempo,follow,octave,shiftBar,barHere,songOf,bpmText,newTrack,bundle,unbundle,
+  return {open,close,away,forget,peek,versions,recall:v=>swap(JSON.parse(v.film)),tick,resize,play,seek,select,cur,byId,ctx,target,commit,view,touch,stir,turn,value,now,undo,redo,dropCurve,addFx,addRack,add,addFiles,remove,halve,copyTrack,place,tempo,follow,octave,shiftBar,barHere,songOf,bpmText,newTrack,bundle,unbundle,
     clear:()=>swap(blank()),pics,files,paint,exactMedia,keysOf,beatOf,echoing,resetSlots:()=>[...slots.keys()].forEach(freeSlot),
     get stamp(){return last;},get loading(){return loading>0;},get on(){return on;},get film(){return film;},get T(){return T;},get mark(){return mark;},get playing(){return playing;},get busy(){return busy;},set busy(v){ busy=v; if(!v){ resize(); dirty=true; engine.forget(); } },
     get canUndo(){return past.length>0;},get canRedo(){return ahead.length>0;},lost(){ slots.forEach(s=>s.tex=null); [...slots.keys()].forEach(freeSlot); }};

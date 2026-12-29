@@ -1,4 +1,4 @@
-// What is highlighted on the timeline, the insert marker, and everything you can do with them: copy, paste, duplicate, split and so on.
+// What is highlighted on the timeline, the cursor, and everything you can do with them: copy, paste, duplicate, split and so on.
 // It works the way Ableton Live's Arrangement does. A highlighted area is a stretch of time across some rows; a chosen clip counts as one too.
 const Area = (() => {
   const {el}=UI.kit, eps=1e-6, F=()=>Cut.film, say=t=>UI.say(t), draw=()=>{ Cut.commit(); UI.draw(); };
@@ -25,7 +25,7 @@ const Area = (() => {
   }
 
   // ---- hands
-  function sweep(e,id){                      // press sets the marker; drag highlights, across as many rows as you like
+  function sweep(e,id){                      // press sets the cursor; drag highlights, across as many rows as you like
     const old=e.shiftKey&&(area?{a:area.a,b:area.b,rows:area.rows}:here?{a:Cut.mark,b:Cut.mark,rows:[here]}:null), a0=old?(Timeline.beatAt(e)>(old.a+old.b)/2?old.a:old.b):Timeline.toEdges(Timeline.beatAt(e),null,e), box=Timeline.box; let moved=false;
     const go=m=>{ const q=box.getBoundingClientRect(); if(m.clientX>q.right-16) box.scrollLeft+=14; else if(m.clientX<q.left+Timeline.HEAD()+6) box.scrollLeft-=14;
       const b=Timeline.toEdges(Timeline.beatAt(m),null,m), rs=rows(), ids=rs.map(r=>r.id), mine=(old?old.rows:[id]).map(i=>ids.indexOf(i)).filter(i=>i>=0); let j=rs.findIndex(r=>m.clientY<r.lane.getBoundingClientRect().bottom); if(j<0) j=rs.length-1;
@@ -92,10 +92,10 @@ const Area = (() => {
     for(const {q} of Lanes.wide()){ const P=q.o.a[q.s.k]; if(by>0){ if(from>P.at(-1)[0]) continue; const i=knot(P,from,q.s), v=P[i][1], later=P.splice(i); P.push([from,v],...later.map(p=>[p[0]+by,...p.slice(1)])); }
       else { const v0=curve(P,from,q.s); knot(P,from,q.s); knot(P,from-by,q.s); const left=P.filter(p=>p[0]<from-eps), right=P.filter(p=>p[0]>from-by-eps).map(p=>[p[0]+by,...p.slice(1)]); P.splice(0,P.length,...left,[from,v0],...right); } tidy(P); } }
   const lists=()=>[...F().tracks.map(t=>[t.clips,false]),[F().sound.clips,true]];
-  function openTime(x,len){ for(const [l,s] of lists()){ for(const c of [...l]) if(c.start<x-.01&&c.start+c.len>x+.01) Cut.halve(c,x,l,s); for(const c of l) if(c.start>=x-.01) c.start+=len; } moveAuto(x,len); }
-  function closeTime(a,b){ for(const [l,s] of lists()){ carve(l,a,b,s); for(const c of l) if(c.start>=b-.01) c.start-=b-a; } moveAuto(a,a-b); }
-  const grabTime=(a,b)=>({time:true,len:b-a,tracks:F().tracks.map(t=>[t.id,pieces(t.clips,a,b,false)]),sound:pieces(F().sound.clips,a,b,true),auto:Lanes.wide().map(({t,key,q})=>({id:t?.id,key,pts:slicePts(q.o.a[q.s.k],a,b,q.s)}))});
-  function layTime(x,z){ const drop=(l,cs)=>l.push(...cs.map(c=>({...structuredClone(c),id:uid(),start:x+c.start}))); z.tracks.forEach(([id,cs])=>drop((F().tracks.find(t=>t.id===id)||F().tracks[0]).clips,cs)); drop(F().sound.clips,z.sound.filter(c=>F().files.some(f=>f.id===c.file)));
+  function openTime(x,len){ for(const [l,s] of lists()){ for(const c of [...l]) if(c.start<x-.01&&c.start+c.len>x+.01) Cut.halve(c,x,l,s); for(const c of l) if(c.start>=x-.01) c.start+=len; } moveAuto(x,len); Marks.open(x,len); }
+  function closeTime(a,b){ for(const [l,s] of lists()){ carve(l,a,b,s); for(const c of l) if(c.start>=b-.01) c.start-=b-a; } moveAuto(a,a-b); Marks.close(a,b); }
+  const grabTime=(a,b)=>({time:true,len:b-a,tracks:F().tracks.map(t=>[t.id,pieces(t.clips,a,b,false)]),sound:pieces(F().sound.clips,a,b,true),marks:Marks.grab(a,b),auto:Lanes.wide().map(({t,key,q})=>({id:t?.id,key,pts:slicePts(q.o.a[q.s.k],a,b,q.s)}))});
+  function layTime(x,z){ Marks.lay(x,z.marks); const drop=(l,cs)=>l.push(...cs.map(c=>({...structuredClone(c),id:uid(),start:x+c.start}))); z.tracks.forEach(([id,cs])=>drop((F().tracks.find(t=>t.id===id)||F().tracks[0]).clips,cs)); drop(F().sound.clips,z.sound.filter(c=>F().files.some(f=>f.id===c.file)));
     for(const k of z.auto){ const t=k.id?F().tracks.find(t=>t.id===k.id):null; if(k.id&&!t) continue; const q=Lanes.spans(k.key,t)[0]; if(q?.o){ const from=k.pts[0][0]; Lanes.put(q,x,x+z.len,k.pts.map(p=>[p[0]-from+x,...p.slice(1)])); } } }
   const span=()=>{ const w=bounds(); if(!w) say('Drag over some time first'); return w; };
   const copyTime=()=>{ const w=span(); if(w){ board=grabTime(w.a,w.b); say('Copied that stretch of the whole film'); } return w; };

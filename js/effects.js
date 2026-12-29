@@ -41,11 +41,24 @@ const EFFECTS = {
 mirror:{name:'Mirror',params:[
   S('mode','Shape',0,8,4,{opts:MIRRORS,from:1}),S('seg','Facets',2,16,6,{step:1}),S('ang','Turn',-180,180,0,DEG),S('off','Offset',-1,1,0)],glsl:`
 void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*2.*as;p=fold(p,int(uP[0]+.5),uP[1],radians(uP[2]),uP[3]);o=vec4(tx(p/as*.5+.5),1);}`},
+multi:{name:'Step printing',params:[
+  S('n','Copies',2,8,4,{step:1}),S('x','Across',-1,1,.35),S('y','Up',-1,1,0),S('turn','Turn',-60,60,0,{fmt:v=>Math.round(v)+'°'}),S('size','Grow or shrink',-1,1,-.2),S('hue','Colours',0,1,.4)],glsl:`
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*2.*as;vec3 c=vec3(0);float a=radians(uP[3])*.5;
+ for(int i=0;i<8;i++){float k=float(i);if(k>uP[0]-.5)break;vec2 q=rot(a*k)*(p-vec2(uP[1],uP[2])*.42*k)/pow(1.+uP[4]*.45,k);
+  vec2 u=q/as*.5+.5,e=smoothstep(vec2(0.),vec2(.16),u)*smoothstep(vec2(1.),vec2(.84),u);vec3 x=tx(u);if(i>0){x*=e.x*e.y*pow(.86,k);float L=lum(x);x=mix(x,(.5+.5*cos(6.2831*(k*.19+.02+vec3(0.,.33,.67))))*L*2.1,uP[5]);}      // each printing through its own coloured filter
+  c=c+x-min(c,1.)*min(x,1.);}
+ o=vec4(c,1);}`},
 warp:{name:'Liquid glass',params:[
   S('amt','Bend',0,1,.3),S('size','Ripple size',.2,4,1.2,{log:1}),S('speed','Flow',0,2,.5)],glsl:`
 void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=v*as*3./uP[1];float t=uT*.2;
  vec2 d=vec2(fbm(p+t),fbm(p+9.-t))-.5;d+=.35*(vec2(fbm(p*2.5+d*3.-t),fbm(p*2.5+4.+d*3.))-.5);
  o=vec4(tx(v+d*uP[0]*.55/as),1);}`},
+slit:{name:'Stargate',params:[
+  S('amt','Stretch',0,1,.7),S('ang','Turn',-180,180,0,DEG),S('pos','Slit',0,1,.5),S('gap','Dark between',0,1,.25),S('speed','Flow',0,2,.5),S('keep','Keep the picture',0,1,0)],glsl:`
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=rot(radians(uP[1]))*(v-.5)*2.*as;float y=abs(p.y)+.045,z=1./y,sd=p.y>0.?1.:-1.;     // one line of the picture, drawn out into two endless walls
+ float a=uP[0],far=log(z);vec2 b=vec2(.5+p.x*mix(.5/as.x,z*.17,a),uP[2]+sd*mix(p.y*.5*sd,.10*far,a)+uT*.045*a);float j=h2(gl_FragCoord.xy+mod(uF,64.)*7.)-.5;vec3 c=vec3(0);float w=0.;
+ for(int i=0;i<14;i++){float s=(float(i)+.5+j)/14.-.5,k=1.-abs(s);c+=tx(b+vec2(s*.012*a*z*.3,s*a*.10))*k;w+=k;}
+ c*=(1./w)*mix(1.,smoothstep(0.,.02+uP[3]*.75,abs(p.y))*(1.+.9*exp(-abs(p.y)*3.)),a);o=vec4(max(c,tx(v)*uP[5]),1);}`},
 echo:{name:'Echo',history:1,params:[
   S('trail','Trail',0,1,.6),S('zoom','Drift in or out',-1,1,.15),S('twist','Twist',-1,1,0),S('hue','Colour drift',0,1,0)],glsl:`
 void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*as;p=rot(uP[2]*.03)*p*(1.-uP[1]*.03);
@@ -63,6 +76,60 @@ void main(){vec2 as=vec2(uRes.x/uRes.y,1.);vec3 k=tx(v);if(uP[0]<.01){o=vec4(k,1
   float hold=1.+1.6*exp(-s*14.)+.9*exp(-(1.-s)*18.);x*=1.+uP[5]*1.5*smoothstep(.25,1.6,lum(x));   // it lingers where the move starts and stops
   c+=x*hold;sum+=hold;m=max(m,x*(.55+.45*hold));}
  c=c/sum;c=mix(c,c+m*.22,uP[5]);o=vec4(mix(c,max(c,k),uP[4]),1);}`},
+drip:{name:'Running paint',params:[
+  S('len','Length',0,1,.5),S('w','Width of the runs',0,1,.35),S('ang','Direction',-180,180,0,DEG),S('cut','Highlights only',0,1,.3),S('wave','Wander',0,1,.3)],glsl:`
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*as;vec3 c=tx(v),m=vec3(0);if(uP[0]<.004){o=vec4(c,1);return;}
+ mat2 R=rot(radians(uP[2]));vec2 up=vec2(0,1)*R,ac=vec2(1,0)*R;float X=dot(p,ac),Y=dot(p,up),g=mix(170.,14.,sqrt(uP[1])),k=mix(.03,.75,uP[3]),j=h2(gl_FragCoord.xy+mod(uF,64.)*3.);
+ X+=uP[4]*(.030*(n1(Y*5.+3.)-.5)+.012*(n1(Y*19.+X*3.)-.5));float r=n1(X*g+7.),l=uP[0]*uP[0]*1.3*(.10+1.25*r*r*r+.25*n1(X*g*3.1));
+ for(int i=0;i<30;i++){float s=(float(i)+j)/30.;vec2 q=ac*X+up*(Y+s*l);vec3 x=tx(q/as+.5);float L=lum(x);x*=smoothstep(k,k*1.7+.03,L)*pow(1.-s,.55)*(.72+.28*r);m=max(m,x);}
+ o=vec4(max(c,m),1);}`},
+glitch:{name:'Broken signal',params:[
+  S('amt','Damage',0,1,.4),S('size','Block size',0,1,.45),S('slip','Colour slip',0,1,.4),S('smear','Smear',0,1,.3),S('speed','How often',0,3,1)],glsl:`
+void main(){float A=uP[0];if(A<.004){o=vec4(tx(v),1);return;}float T=uT*2.6,st=floor(T),g=mix(46.,5.,uP[1]);vec2 u=v,G=vec2(g*uRes.x/uRes.y*.42,g),id=floor(v*G);
+ float sub=step(.62,h2(id*.37+st));vec2 G2=G*(1.+3.*sub),i2=floor(v*G2);float ph=floor(T*(.5+h2(i2+3.))+h2(i2)*7.),h=h2(i2*1.7+ph),on=step(h,A*A*.62);
+ float row=floor(v.y*g*.8),rh=h2(vec2(row,floor(T*.7+h1(row)*5.))),tear=step(rh,A*.34)*(h2(vec2(row,st+4.))-.5);
+ u.x+=tear*A*.55;u+=on*(h22(i2+ph)-.5)*vec2(.75,.16)*A;
+ float sm=step(h2(i2*2.3+ph),A*uP[3]*.6);u=mix(u,vec2((i2.x+.5)/G2.x,u.y),sm);                                          // a block that has stopped arriving keeps one column of itself
+ float s=uP[2]*(.004+.05*A*(on+abs(tear)*2.)+.010*step(.8,h1(st)));vec3 c=vec3(tx(u+vec2(s,0)).r,tx(u).g,tx(u-vec2(s,0)).b);
+ float q=on*step(.86,h2(i2+ph+9.));c=mix(c,c.gbr*1.3,q);c*=1.-.25*on*step(.5,fract(v.y*uRes.y/(4.*uK)));o=vec4(c,1);}`},
+raster:{name:'Raised lines',mips:1,params:[
+  S('n','Lines',0,1,.45),S('h','Height',0,1,.5),S('w','Thickness',0,1,.3),S('soft','Smooth ground',0,1,.4),S('col','Own colours',0,1,1),S('keep','Keep the picture',0,1,0)],glsl:`
+float hg(vec2 u,float l){return lum(toFilm(textureLod(uTex,mir(u),l).rgb));}
+void main(){float N=floor(mix(22.,120.,uP[0])),H=uP[1]*uP[1]*.42,l=1.+uP[3]*4.+log2(max(1.,uRes.y/810.)),y=v.y+H*.35,w=(.7+uP[2]*4.5)*uK/uRes.y;vec3 c=vec3(0);        // each line is lifted by the light under it, and hides what is behind
+ float k0=floor((y-H)*N);for(int i=0;i<56;i++){float k=k0+float(i),Y=(k+.5)/N;if(Y>y+.02)break;if(k<0.)continue;float a=hg(vec2(v.x,Y),l),d=y-(Y+a*H);
+  float sl=(hg(vec2(v.x+.004,Y),l)-hg(vec2(v.x-.004,Y),l))*H/.008*uRes.y/uRes.x,m=smoothstep(w*1.25,w*.45,abs(d)/sqrt(1.+sl*sl));
+  if(m>.003){vec3 q=textureLod(uTex,mir(vec2(v.x,Y)),max(0.,l-1.5)).rgb;q=mix(vec3(.85,.95,1.)*(.12+a),q*1.7+.03,uP[4]);c=max(c,q*m);}if(d<-w&&H>.002)break;}
+ o=vec4(max(c,tx(v)*uP[5]),1);}`},
+edge:{name:'Outlines',params:[
+  S('amt','Strength',0,1,.7),S('w','Thickness',0,1,.25),S('cut','Strong edges only',0,1,.25),S('fill','Keep the picture',0,1,.1),pal0(),S('tint','Tint',0,1,0)],glsl:`
+vec3 f(vec2 u){return toFilm(tx(u));}
+void main(){vec2 e=(.8+uP[1]*5.)*uK/uRes;vec3 a=f(v+e*vec2(-1,1)),b=f(v+e*vec2(0,1)),c=f(v+e),d=f(v-e*vec2(1,0)),g=f(v+e*vec2(1,0)),h=f(v-e),i=f(v-e*vec2(0,1)),j=f(v+e*vec2(1,-1));
+ vec3 X=c+2.*g+j-a-2.*d-h,Y=a+2.*b+c-h-2.*i-j,E=sqrt(X*X+Y*Y);float s=max(E.r,max(E.g,E.b)),k=mix(.06,1.4,uP[2]);s=smoothstep(k,k*1.8+.12,s);
+ vec3 m=max(max(a,c),max(max(h,j),max(b,i)));m/=max(.12,max(m.r,max(m.g,m.b)));float an=atan(Y.g+Y.r+Y.b,X.g+X.r+X.b+1e-4)/6.2831+.5,q=an*4.;int n=int(q)%4;m=mix(m,mix(uPal[1+n],uPal[1+(n+1)%4],smoothstep(.2,.8,fract(q)))*1.3,uP[5]);
+ o=vec4(mix(tx(v),tx(v)*uP[3]+m*s*1.7,uP[0]),1);}`},
+cut:{name:'Cut paper',mips:1,params:[
+  S('tones','Tones',2,8,4,{step:1}),S('flat','Simplify',0,1,.45),S('shade','Shadow',0,1,.5),pal0(),S('tint','Palette colours',0,1,.6)],glsl:`
+vec3 lo(vec2 u,float l){vec2 e=exp2(l)*.5/uRes;return (textureLod(uTex,mir(u+e*vec2(1,.4)),l).rgb+textureLod(uTex,mir(u+e*vec2(-.4,1)),l).rgb+textureLod(uTex,mir(u-e*vec2(1,.4)),l).rgb+textureLod(uTex,mir(u-e*vec2(-.4,1)),l).rgb)*.25;}
+float tone(vec2 u,float l,float N){return pow(lum(toFilm(lo(u,l))),.72)*N;}
+void main(){float l=uP[1]*5.2+log2(max(1.,uRes.y/810.)),N=uP[0];vec2 as=vec2(uRes.x/uRes.y,1.);vec3 c=lo(v,l);float x=tone(v,l,N)+(fbm(v*as*34.)-.5)*.10*uP[1],k=min(floor(x),N-1.),w=fwidth(x);
+ float up=min(floor(tone(v+vec2(-.007,.010)/as*(1.+uP[1]),l,N)),N-1.),up2=min(floor(tone(v+vec2(-.013,.019)/as*(1.+uP[1]),l,N)),N-1.);
+ float L=(k+.30)/N;L=k<.5?.012:L*L*1.15+.04;vec3 n=c/(lum(c)+.02),own=clamp(mix(vec3(1.),n,1.15),0.,3.)*L;int i=int(mod(k+3.,4.));vec3 pc=k<.5?uPal[0]*1.4:uPal[1+i]*(.34+.75*L/(lum(uPal[1+i])+.30));
+ vec3 q=mix(own,pc,uP[4]);q*=1.-uP[2]*(.42*step(k+.5,up)+.34*step(k+.5,up2));q*=.86+.26*fbm(v*as*vec2(210.,260.));q+=q*.35*smoothstep(1.6,.4,fract(x)/max(w,.001))*step(.5,k)*uP[2];o=vec4(q*1.25,1);}`},
+print:{name:'Halftone',params:[
+  S('shape','Shape',0,3,0,{opts:['Dots','Lines','Rings','Squares']}),S('size','Size',0,1,.35),S('ang','Turn',-90,90,20,{fmt:v=>Math.round(v)+'°'}),S('split','Colour plates',0,1,.4),S('ink','Contrast',0,1,.2)],glsl:`
+float dotAt(vec2 f,float a,int ch,out vec2 at){float g=mix(4.,40.,uP[1]*uP[1]*.8+uP[1]*.2)*uK;mat2 R=rot(a);vec2 q=R*(f-uRes*.5)/g,i=floor(q)+.5;int m=int(uP[0]+.5);if(m==1)i.x=q.x;if(m==2){float r=length(q);i=q/max(r,.001)*(floor(r)+.5);}
+ at=(i*R*g+uRes*.5)/uRes;float x=toFilm(tx(at))[ch];x=smoothstep(uP[4]*.22,1.-uP[4]*.45,x);float e=1.1/g;vec2 d=q-i;
+ if(m==1)return smoothstep(x*.52+e,x*.52-e,abs(d.y))*step(.02,x);if(m==2)return smoothstep(x*.52+e,x*.52-e,abs(length(q)-floor(length(q))-.5))*step(.02,x);
+ if(m==3)return smoothstep(sqrt(x)*.5+e,sqrt(x)*.5-e,max(abs(d.x),abs(d.y)))*step(.02,x);return smoothstep(sqrt(x)*.66+e,sqrt(x)*.66-e,length(d))*step(.02,x);}
+void main(){vec2 f=gl_FragCoord.xy,at;float a=radians(uP[2]),s=uP[3]*.55;vec3 m,x;                                      // three plates, each turned a little further, as in colour printing
+ m.r=dotAt(f,a-s,0,at);x.r=tx(at).r;m.g=dotAt(f,a,1,at);x.g=tx(at).g;m.b=dotAt(f,a+s,2,at);x.b=tx(at).b;
+ o=vec4(m*(toLight(min(toFilm(x)*.35+.55*step(.02,toFilm(x)),.95))),1);}`},
+matte:{name:'Cut-out',params:[
+  S('shape','Shape',0,6,0,{opts:['Circle','Square','Diamond','Triangle','Slot','Ring','Half']}),S('size','Size',0,1,.55),S('n','How many',1,9,1,{step:1}),S('ang','Turn',-180,180,0,DEG),S('soft','Soft edge',0,1,.06),S('out','Outside',0,1,0)],glsl:`
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*2.*as;float n=uP[2],g=2./n;vec2 q=p;if(n>1.5){vec2 c=vec2(mod(n,2.)<.5?.5:0.);q=(fract(p/g+c+.5)-.5)*g;}q=rot(radians(uP[3]))*q;
+ float R=uP[1]*(n>1.5?1.35/n:1.75),d;int m=int(uP[0]+.5);vec2 a=abs(q);
+ if(m==0)d=length(q)-R;else if(m==1)d=max(a.x,a.y)-R*.86;else if(m==2)d=(a.x*1.15+a.y*.86)*.8-R*.9;else if(m==3)d=max(a.x*.866+q.y*.5,-q.y)-R*.55;else if(m==4)d=max(a.x-R*.24,a.y-R*1.5);else if(m==5)d=abs(length(q)-R*.78)-R*.20;else d=max(length(q)-R,q.y);
+ float s=.004*uK+uP[4]*uP[4]*.6;d+=(fbm(p*21.)-.5)*.010;vec3 c=tx(v);o=vec4(c*mix(uP[5],1.,smoothstep(s,-s,d)),1);}`},
 disp:{name:'Dispersion',params:[
   S('amt','Spread',0,1,.25),S('ang','Direction',-180,180,0,DEG),S('rad','From centre',0,1,.5)],glsl:`
 void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*2.;float a=radians(uP[1]);
@@ -160,6 +227,14 @@ void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=v*as;vec3 c=tx(v);float f=floor(uF*
   float L=.05+.09*h2(vec2(e,k+64.));float y=.05*sin(q.x/L*2.6+k)+.02*sin(q.x/L*7.);
   float dd=abs(q.y-y*L*9.*.35);c*=1.-.8*smoothstep(2.1*uK/uRes.y,.7*uK/uRes.y,dd)*smoothstep(L,L*.9,abs(q.x));}
  o=vec4(c,1);}`},
+burn:{name:'Film burn',params:[
+  S('amt','Burn',0,1,.35),S('size','Size of the holes',0,1,.6),S('glow','Glowing edge',0,1,.7),S('char','Scorching',0,1,.6),S('lamp','Light behind',0,1,.5),S('speed','Flicker',0,2,.6)],glsl:`
+void main(){float A=uP[0];if(A<.004){o=vec4(tx(v),1);return;}vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*2.*as;float g=mix(3.4,.75,uP[1]);vec2 pw=rot(.62)*p+.30*vec2(fbm(p*g*1.6+31.)-.5,fbm(p*g*1.6+57.)-.5);
+ float n=fbm(pw*g+4.)*.72+.13*fbm(rot(1.1)*pw*g*4.+9.)+.10*n2(p*26.)+.13*length(p-vec2(.25,-.1))*uP[1],t=mix(.12,1.02,A)+.012*(n1(uT*5.)-.5),d=n-t;                                     // below nothing is left of the film
+ vec2 e=vec2(.01,0);vec2 gr=vec2(fbm((p+e.xy)*g+4.)-fbm((p-e.xy)*g+4.),fbm((p+e.yx)*g+4.)-fbm((p-e.yx)*g+4.));float nr=exp(-max(d,0.)*16.);vec3 c=tx(v-gr*nr*1.6*uP[3]/as);
+ c*=mix(vec3(1.),vec3(.55,.24,.10),clamp(uP[3]*1.3*exp(-max(d,0.)*11.),0.,1.));c*=1.-uP[3]*.96*smoothstep(.075,.012,d);
+ float ri=exp(-abs(d-.006)*95.),fl=.65+.7*n2(vec2(uT*3.,p.x*5.+p.y*7.));c+=uP[2]*fl*(vec3(2.6,.72,.10)*ri*1.3+vec3(1.,.20,.03)*exp(-max(d,0.)*20.)*.35);
+ vec3 L=vec3(1.5,1.18,.80)*uP[4]*uP[4]*1.6*(1.-.25*length(p))*(.9+.2*fl);o=vec4(mix(c,L+uP[2]*vec3(1.6,.5,.08)*exp(-abs(d)*60.),smoothstep(.004,-.010,d)),1);}`},
 grain:{name:'Grain',params:[
   S('amt','Amount',0,1,.4,{age:1}),S('size','Size',.5,4,1.4,{log:1}),S('col','Colour',0,1,.35)],glsl:`
 vec3 gr(vec2 p,float s){return vec3(n2(p+s),n2(p+s+131.),n2(p+s+277.))-.5;}
@@ -187,7 +262,7 @@ void main(){float as=uRes.x/uRes.y;vec2 p=(v-.5)*2.*vec2(as,1.);vec3 c=tx(v);
 };
 
 // What the little picture of each effect shows: one plain subject, with the effect turned up enough to read.
-const SAMPLE={mirror:{seg:8,ang:20,off:.1},warp:{amt:.7,size:1.4},echo:{trail:.72,zoom:.9,hue:.6},swoosh:{len:.62,ang:-14,bend:.5,hand:.35,keep:.1,burn:1},flare:{str:1,ghost:1,cut:.1,tint:.8},gel:{pal:8,amt:1,own:.5,sky:1},disp:{amt:.8,rad:.3},focus:{amt:.75,edge:0,breath:0},hal:{glow:2.4,rad:.8,warm:1,knee:.1},rev:{amt:1,pt:.45,split:.7},leak:{amt:1},tv:{lines:.9,curve:.7,bleed:.9,track:.6},stock:{type:4,amt:1,fade:.3},dust:{dust:1,scr:1,hair:1},grain:{amt:.95,size:2.6,col:.5},proj:{weave:.6,flick:1},gate:{frame:.9,corner:.7,soft:.6,vig:.8}};
+const SAMPLE={multi:{n:5,x:.3,y:.12,turn:12,size:-.3,hue:.9},slit:{amt:1,gap:.2,pos:.45},drip:{len:.75,w:.35,cut:.1},glitch:{amt:.8,size:.6,slip:.8,smear:.6},raster:{n:.25,h:.6,w:.5,soft:.2},edge:{amt:1,w:.5,cut:.1,fill:0},cut:{tones:4,flat:.35,shade:1,tint:1,pal:7},print:{size:.55,split:.7,ink:.2},matte:{shape:0,size:.42},burn:{amt:.42,size:.6,glow:1,char:.8,lamp:.6},mirror:{seg:8,ang:20,off:.1},warp:{amt:.7,size:1.4},echo:{trail:.72,zoom:.9,hue:.6},swoosh:{len:.62,ang:-14,bend:.5,hand:.35,keep:.1,burn:1},flare:{str:1,ghost:1,cut:.1,tint:.8},gel:{pal:8,amt:1,own:.5,sky:1},disp:{amt:.8,rad:.3},focus:{amt:.75,edge:0,breath:0},hal:{glow:2.4,rad:.8,warm:1,knee:.1},rev:{amt:1,pt:.45,split:.7},leak:{amt:1},tv:{lines:.9,curve:.7,bleed:.9,track:.6},stock:{type:4,amt:1,fade:.3},dust:{dust:1,scr:1,hair:1},grain:{amt:.95,size:2.6,col:.5},proj:{weave:.6,flick:1},gate:{frame:.9,corner:.7,soft:.6,vig:.8}};
 const FX_SAMPLE=id=>({layers:[{scene:'neon',seed:4,p:{a:0,b:.45,c:.6}}],fx:[{id,on:true,p:SAMPLE[id]||{}}]});
 
 const BLENDS = ['Screen','Add','Lighten','Multiply','Difference','Through highlights'];

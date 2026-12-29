@@ -7,12 +7,13 @@ Slow vintage film visuals for the browser that can follow live music, with a tim
 - `js/scenes-light.js` lights and grainy animation: city bokeh, night road, projector beam, neon, sand, charcoal and so on
 - `js/scenes-trails.js` long exposures with a moving camera: neon swooshes, whip pans, zoom bursts, tunnel lamps, lens ghosts
 - `js/scenes-lab.js` pictures made for the experiments: jellyfish, nerve cells, wet window, ripple pool, reactor core, cracked screen
+- `js/scenes-shapes.js` moving shapes after particular films by Fischinger, McLaren and Lye: rings, diamonds, squares, spirals, paper discs, cells, painted bands
 - `js/effects.js` effects, palettes, film stocks, and the engine's internal passes
-- `js/racks.js` racks: 20 ready-made chains of effects
+- `js/racks.js` racks: 32 ready-made chains of effects, 12 of them experiments
 - `js/patch.js` the reel format, movers, `SOURCES` (things that can move a control) and the default music reactions
 - `js/movers.js` movers: LFOs and envelopes with drawn shapes, when they run, and the ready-made ones; `js/sketch.js` the editor for drawing them
 - `js/reels.js` built-in reels
-- `js/mixes.js` reels made by picking from random mixes: 20 with the Bubble chamber, with movers in tempo, and 48 experiments wired to bass, mids, highs and hits
+- `js/mixes.js` reels made by picking from random mixes: 20 with the Bubble chamber, with movers in tempo, and 48 experiments wired to bass, mids, highs and hits; `js/mixes-more.js` 12 quiet, minimal reels and 12 made of moving shapes
 - `js/ear.js` live listening: loudness, bass, mids, highs, hits, plus the waveform and spectrum the pictures can draw
 - `js/engine.js` WebGL2 rendering, `js/ui.js` the panel on the right, `js/app.js` clock, saving and keys
 - `js/devices.js` the strip of modules along the bottom: every picture, effect, rack and mover with its dials, and the info box
@@ -53,7 +54,8 @@ Press Timeline. Reels, single pictures, and your own videos, photos and songs go
 - `js/lanes.js` automation: lanes under a track where any control is drawn over time
 - `js/record.js` recording: what is turned while the film plays becomes automation
 - `js/midi.js` MIDI devices: linking knobs and pads to controls, and what they do when they move
-- `js/area.js` highlighted time, the marker, copy and paste, and the commands behind the keys
+- `js/area.js` highlighted time, the cursor, copy and paste, and the commands behind the keys
+- `js/marks.js` markers: named places in the film
 - `js/export.js` draws every frame in full and encodes it. Your own videos are decoded picture by picture for this (`reader` in `cut.js`), because a `<video>` can hand over a late frame when the computer is busy
 - `js/vendor/mediabunny.min.js` third-party MP4 writer (mediabunny 1.66.8, MPL-2.0), loaded only when exporting
 
@@ -64,11 +66,11 @@ Times are in beats, except how far into a sound file a clip starts, which is in 
 
 - A clip moves by its title bar and is trimmed at the ends of it. Dragging anywhere below the title bar, or in empty space, highlights time, across as many rows as you like.
 - Ctrl X, C, V, D, E, L and Delete work on what is highlighted, or on the chosen clip. Pasting and duplicating replace what was there. Dragging a clip over another still dissolves between them.
-- Space plays from the blue marker, Shift Space carries on from where it stopped.
+- Space plays from the blue cursor, Shift Space carries on from where it stopped.
 - Ctrl T adds a track in the desktop app. A browser keeps it for its own tabs, so use Add a track there.
 
 **Songs and the grid:** the first song dropped in sets the tempo of the film, and its first beat goes on a bar line, so clips that snap to the grid land on the beat. Silence before the first beat is trimmed.
-Click the song for the Beat device: Half, Double, Beat earlier, Beat later, and Bar starts at marker (Live's Set 1.1.1 Here). Later songs keep the film's tempo unless you press Use its tempo.
+Click the song for the Beat device: Half, Double, Beat earlier, Beat later, and Bar starts at cursor (Live's Set 1.1.1 Here). Later songs keep the film's tempo unless you press Use its tempo.
 
 **MIDI:** press MIDI at the top (Ctrl M), click a control, move a knob or press a pad. Or right-click any control. Links in Live and to buttons stay in the app and work in every preset; links on the timeline are saved in the film. Chrome, Edge and the desktop app can do this.
 
@@ -77,6 +79,13 @@ Click the song for the Beat device: Half, Double, Beat earlier, Beat later, and 
 **Automation:** press A, or U for one track. Near the line a faint point shows where a click will add one; press and drag to place it in one go. Away from the line a drag highlights and a double-click adds a point. Click a point to choose it, then Delete, or double-click it to remove it. Ctrl-drag the line to move a stretch, Alt-drag to bend it,
 Alt double-click to straighten it. Drag the background to highlight, then copy, paste or duplicate it, also onto a different control. The small squares round a highlight stretch, squash and tilt it. Right-click for shapes and exact values.
 Automation on a clip moves with the clip; on a track or the whole film it stays put, like Live with Lock Envelopes on. The Ctrl Shift commands (duplicate, delete, copy time) move all of it.
+
+**Speed:** a clip, a track and the whole film each have a Speed that can be drawn, moved by a mover or linked to MIDI. The three multiply, and zero stands still. It is the speed of the picture only: cuts, effects' own clocks and the song keep time.
+`run` in `cut.js` adds the speed up from the start of the clip, so any frame can still be reached directly.
+
+**Folding:** the arrow on a track or a lane folds it to a thin strip; Alt-click folds them all. G folds the row last clicked, Alt G everything. What is folded is kept in the film (`folded`) but is never a step to undo or a change to save.
+
+**Markers:** M drops one at the cursor, or on the beat while playing. Click to go there, drag to move, double-click to rename, right-click for more. Ctrl Left and Right jump between them, and clips snap to them.
 
 **Racks:** Add, then Racks. Drag one onto a track. In the strip a rack shows its Amount and everything inside; change it, name it and press Save rack to keep it with yours.
 Group into a rack turns the single effects in use into one. Everything in a rack can be automated. In the data a rack sits in `fx` among the single effects and has its own `fx`; use `flatFx`, `fxParams` and `fxName` rather than assuming `EFFECTS[f.id]`.

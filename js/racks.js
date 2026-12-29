@@ -1,7 +1,7 @@
 // Racks: several effects set up to work together, dropped onto a track in one go. The order listed is the order the picture runs through.
 // rack(name, note, group, effects, movement): movement links a control to a mover, as in reels.js.
 const rack=(name,note,group,fx,mv={})=>({name,note,group,on:true,p:{amt:1},fx:Object.entries(fx).map(([id,p])=>({id,on:true,p,m:links(mv[id]||{})}))});
-const RACK_GROUPS=[['film','Film and projector'],['light','Lenses and light'],['trance','Trance and optical printing'],['screen','Television and signal']];
+const RACK_GROUPS=[['film','Film and projector'],['light','Lenses and light'],['trance','Trance and optical printing'],['screen','Television and signal'],['odd','Experiments']];
 
 const RACKS=[
 // ---- film and projector
@@ -48,4 +48,29 @@ rack('Late night VHS','Smeared colour and a rolling band','screen',
   {disp:{amt:.18,ang:0,rad:0},tv:{lines:.35,curve:.15,bleed:.85,track:.5},stock:{type:1,amt:.5,con:.95,sat:1.35,fade:.35},hal:{glow:.6,rad:.5,warm:.4,knee:.3},grain:{amt:.4,size:1.5,col:.7}}),
 rack('Signal lost','The last pictures before the probe went quiet','screen',
   {proj:{weave:.3,flick:.7,slip:.8},echo:{trail:.45,zoom:0,twist:0,hue:.5},disp:{amt:.42,ang:0,rad:0},tv:{lines:.8,curve:.3,bleed:.6,track:1},stock:{type:8,amt:.6,con:1.25,fade:.1},grain:{amt:.6,size:1.6,col:.5}},{disp:{amt:['m3',.35]}}),
+// ---- experiments
+rack('Beyond the infinite','Two walls of light rushing past, as at the end of 2001','odd',
+  {mirror:{mode:1,ang:0,off:0},slit:{amt:1,ang:90,gap:.18,speed:.8,keep:.22},hal:{glow:1.1,rad:.6,warm:.3,knee:.2},stock:{type:0,amt:.35,con:1.12,sat:1.2,fade:.06},grain:{amt:.4,size:1.5}},{slit:{pos:['m1',.4]},hal:{glow:['hit',.35]}}),
+rack('Many dancers','One figure becomes a coloured procession','odd',
+  {multi:{n:5,x:.28,y:0,turn:4,size:-.08,hue:.85},echo:{trail:.3,zoom:0,twist:.01},hal:{glow:.45,rad:.45,warm:.5,knee:.25},stock:{type:5,amt:.3,fade:.1},grain:{amt:.42,size:1.5}},{multi:{x:['bass',.2]}}),
+rack('Video hills','Level lines that rise with the light, on an old glass screen','odd',
+  {raster:{n:.4,h:.62,w:.25,soft:.55,col:1},tv:{lines:.12,curve:.35,bleed:.25,track:.1},hal:{glow:1.1,rad:.5,warm:.3,knee:.2},grain:{amt:.35,size:1.4,col:.3}},{raster:{h:['bass',.4]}}),
+rack('Acid bath','Colours turn over and run down the wall','odd',
+  {rev:{amt:.4,pt:.62,split:.6},drip:{len:.7,w:.3,cut:.2,wave:.35},warp:{amt:.25,size:1.8,speed:.3},hal:{glow:.55,rad:.6,warm:.4,knee:.25},stock:{type:12,amt:.5,fade:.2},grain:{amt:.5,size:1.7}},{drip:{len:['bass',.35]},warp:{amt:['m1',.15]}}),
+rack('Scissors and paper','Flat sheets of colour with soft shadows','odd',
+  {cut:{tones:4,flat:.5,shade:.8,pal:7,tint:.8},proj:{weave:.25,flick:.15},stock:{type:1,amt:.3,fade:.2},dust:{dust:.2,scr:.08,hair:.12},grain:{amt:.45,size:1.8}}),
+rack('Cheap magazine','Dots of ink that miss each other','odd',
+  {print:{shape:0,size:.38,ang:20,split:.6,ink:.2},disp:{amt:.16,ang:20,rad:0},stock:{type:1,amt:.5,con:1.05,fade:.35},dust:{dust:.2,scr:.05,hair:.1},grain:{amt:.4,size:1.6}}),
+rack('Melting projector','The film sticks, scorches and burns when it gets loud','odd',
+  {burn:{amt:.18,size:.65,glow:1,char:.9,lamp:.5,speed:.8},proj:{weave:.45,flick:.45,slip:.15},hal:{glow:.9,rad:.6,warm:.85,knee:.25},stock:{type:2,amt:.6,fade:.25},dust:{dust:.4,scr:.3,hair:.25},grain:{amt:.55,size:1.9}},{burn:{amt:['level',.4]}}),
+rack('Loose cable','A clean picture that breaks on every hit','odd',
+  {glitch:{amt:.08,size:.6,slip:.7,smear:.5,speed:1},tv:{lines:.3,curve:.15,bleed:.4,track:.2},hal:{glow:.7,rad:.45,warm:.3,knee:.3},grain:{amt:.42,size:1.5,col:.5}},{glitch:{amt:['hit',.6]}}),
+rack('Neon wire','Only the outlines, each leaving a trail','odd',
+  {edge:{amt:1,w:.1,cut:.3,fill:.03,pal:1,tint:.8},echo:{trail:.5,zoom:.05,twist:.02,hue:.25},hal:{glow:.6,rad:.5,warm:.3,knee:.15},grain:{amt:.38,size:1.4}},{echo:{zoom:['bass',.25]},hal:{glow:['hit',.35]}}),
+rack('Night porthole','The picture through one round window that opens with the bass','odd',
+  {focus:{amt:.12,edge:.7},matte:{shape:0,size:.42,soft:.1},hal:{glow:.9,rad:.65,warm:.5,knee:.2},stock:{type:6,amt:.4,fade:.15},grain:{amt:.52,size:1.8},gate:{vig:.3}},{matte:{size:['bass',.25]}}),
+rack('Paper lantern','Cut paper folded into eight and lit from behind','odd',
+  {cut:{tones:4,flat:.4,shade:.7,pal:10,tint:.9},mirror:{mode:7,seg:8,ang:0,off:.1},hal:{glow:.9,rad:.6,warm:.7,knee:.2},stock:{type:2,amt:.35,fade:.15},grain:{amt:.42,size:1.6}},{mirror:{ang:['m1',.12]}}),
+rack('Broken jukebox','A wall of lamps that smears and slips','odd',
+  {print:{shape:0,size:.7,ang:0,split:0,ink:.25},glitch:{amt:.15,size:.8,slip:.5,smear:.6,speed:.8},echo:{trail:.4,zoom:.03},hal:{glow:1.1,rad:.5,warm:.6,knee:.2},stock:{type:2,amt:.35,fade:.1},grain:{amt:.4,size:1.5}},{glitch:{amt:['hit',.5]}}),
 ];
