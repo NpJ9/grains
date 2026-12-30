@@ -68,7 +68,7 @@ const UI = (() => {
     d.addEventListener('cancel',e=>{ e.preventDefault(); end(choices.at(-1)[0]); }); d.addEventListener('keydown',e=>e.stopPropagation()); document.body.append(d); d.showModal(); });
   // The bar along the top: what is open, whether it is saved, and which half of the app this is.
   let topWas=''; function top(){
-    const cut=Cut.on, own=App.current?.startsWith?.('mine:'), name=cut?Files.called():App.patch?.name||'Grains', note=cut?Files.status():own?'Your preset':'Preset', due=cut&&/^(Not|Changes)/.test(note), key=[cut,name,note,Cut.busy].join('|'); if(key===topWas) return; topWas=key;
+    const cut=Cut.on, own=App.current?.startsWith?.('mine:'), name=cut?Files.called():App.patch?.name||'', note=cut?Files.status():own?'Your preset':'Preset', due=cut&&/^(Not|Changes)/.test(note), key=[cut,name,note,Cut.busy].join('|'); if(key===topWas) return; topWas=key;
     const d=$('doc'); d.querySelector('b').textContent=name; d.querySelector('span').textContent=note; d.classList.toggle('due',due); d.setAttribute('aria-label',`${name}. ${note}. Open the menu`);
     $('save-now').disabled=cut&&(note==='Saved'||note==='New film'||Cut.busy); $('save-now').title=cut?'Save the film (Ctrl S)':'Keep this look as a preset of your own (Ctrl S)'; $('t-live').setAttribute('aria-pressed',!cut); $('timeline').setAttribute('aria-pressed',cut); $('music').hidden=cut; $('t-export').hidden=!cut; $('t-live').disabled=$('doc').disabled=$('home').disabled=Cut.busy; }
   const savePreset=()=>{ const r=$('save-now').getBoundingClientRect(); ask(r.left,r.bottom+4,'Name your preset',App.patch.name,v=>App.save(v.trim())); };
@@ -101,16 +101,17 @@ const UI = (() => {
     add(){
       const live=!Cut.on, f=Cut.film, r=live?null:Cut.cur(), P=cx().patch, name=live?'the picture':r.kind==='clip'?r.clip.name:r.kind==='track'?r.track.name:'the whole film';
       const shelves=[...(live?[]:[['reels','Presets']]),['pictures','Pictures'],['effects','Effects'],['racks','Racks'],['movers','Movers'],...(live?[]:[['own','Files']])]; if(!shelves.some(q=>q[0]===shelf)) shelf=shelves[0][0];
-      if(aim&&(aim.replace?!P.layers.includes(aim.replace):!P.layers.length)) aim=null;
-      const use=it=>{ if(aim&&(it.scene||it.file)){ if(aim.replace){ Devices.setPicture(aim.replace,it.scene||'own',it.file); App.commit(); return draw(); } return Devices.addPicture(it.scene||'own',it.file); }
+      if(aim&&(aim.clip?live||Cut.byId(aim.clip.id).clip!==aim.clip:aim.replace?!P.layers.includes(aim.replace):!P.layers.length)) aim=null;
+      const use=it=>{ if(aim?.clip){ if(!it.patch) return; const c=aim.clip, p=cleanPatch(it.patch); if(c.name===c.patch.name) c.name=p.name; c.patch=p; Cut.commit(); draw(); return say(`${p.name}. The clip keeps its place, length and fades.`); }
+        if(aim&&(it.scene||it.file)){ if(aim.replace){ Devices.setPicture(aim.replace,it.scene||'own',it.file); App.commit(); return draw(); } return Devices.addPicture(it.scene||'own',it.file); }
         if(it.mover) Devices.addMover(it.mover); else if(it.rack) live?Devices.addRack(P.fx,it.rack):Cut.addRack(it.rack); else if(it.fx) live?Devices.addFx(P.fx,it.fx):Cut.addFx(it.fx); else if(live) Devices.addPicture(it.scene); else Cut.add(it); };
-      const tile=(id,label,url,it,help,more='')=>{ const quick=aim?.replace&&(it.scene||it.file), b=pic(id,label,url,!!quick&&(it.file?aim.replace.file===it.file:aim.replace.scene===it.scene),e=>{ document.querySelectorAll('.pic.ready').forEach(x=>x.classList.remove('ready')); if(quick) return use(it); if(e.detail===1) return b.classList.add('ready'); if(e.detail<=2) use(it); });
+      const tile=(id,label,url,it,help,more='')=>{ const quick=aim?.clip?!!it.patch:aim?.replace&&(it.scene||it.file), b=pic(id,label,url,!!quick&&(aim.clip?aim.clip.patch.name===it.patch.name:it.file?aim.replace.file===it.file:aim.replace.scene===it.scene),e=>{ document.querySelectorAll('.pic.ready').forEach(x=>x.classList.remove('ready')); if(quick) return use(it); if(e.detail===1) return b.classList.add('ready'); if(e.detail<=2) use(it); });
         if(!quick) b.removeAttribute('aria-pressed'); if(help) b.dataset.i=help; if(it.fx) b.style.setProperty('--c',Help.color(it.fx)); b.dataset.find=(label+' '+more+' '+(help&&Help.get(help)?.d||'')).toLowerCase(); b.draggable=true; b.querySelector('img')?.setAttribute('draggable','false');
         b.addEventListener('dragstart',e=>{ const info=it.file&&f.files.find(q=>q.id===it.file); carry={...it,len:live?0:info?.dur?info.dur*f.bpm/60:f.bar*(info?4:8)}; e.dataTransfer.setData('text/plain',label); e.dataTransfer.effectAllowed='copy'; }); return b; };
       const sets=(make,cls,reels)=>[...(reels?[['quiet','Quiet and minimal'],['shapes','Shapes in motion'],['lab','Experiments, wired to the sound'],['chamber','Out of the bubble chamber']]:[['shapes','Shapes in motion'],['lab','Strange waters and broken glass']]),['trail','Light trails and flares'],['light','Lights and grain'],['space','Space and laboratory'],['film','After the film-makers']].flatMap(([g,n])=>[el('h2',{},n),el('div',{class:'pics '+cls},make(g))]);
       const inp=el('input',{type:'file',id:'own-files',multiple:true,accept:'video/*,audio/*,image/*,.mkv',hidden:true,onchange:e=>{ Cut.addFiles([...e.target.files]); e.target.value=''; }}), hint=t=>el('p',{class:'hint'},t), own=l=>l.map(q=>tile('own-'+q.id,q.name+(q.gone?' (missing)':''),Cut.files.get(q.id)?.poster,{file:q.id}));
       const show={
-        reels:()=>[hint('Finished looks, ready to use. Drag one onto a track, or double-click to add it at the cursor.'),el('h2',{},'Yours'),el('div',{class:'pics'},tile('add-now','Playing live: '+App.patch.name,stills[App.current],{patch:App.patch}),App.mine.map((q,i)=>tile('add-mine-'+i,q.name,stills['mine:'+q.key],{patch:q.patch}))),...sets(g=>REELS.map((q,i)=>(q.group||'space')===g?tile('add-reel-'+i,q.name,stills['reel:'+i],{patch:q},'',q.note):null),'',true)],
+        reels:()=>[aim?.clip?el('div',{class:'aim'},el('p',{},`Choose a preset to put in place of ${aim.clip.name}. The clip keeps its place, length and fades. The arrow keys go through them, Enter puts one in.`),el('button',{class:'btn',id:'aim-done',onclick:()=>{ aim=null; draw(); }},'Done')):hint('Finished looks, ready to use. Drag one onto a track, or double-click to add it at the cursor.'),el('h2',{},'Yours'),el('div',{class:'pics'},tile('add-now','Playing live: '+App.patch.name,stills[App.current],{patch:App.patch}),App.mine.map((q,i)=>tile('add-mine-'+i,q.name,stills['mine:'+q.key],{patch:q.patch}))),...sets(g=>REELS.map((q,i)=>(q.group||'space')===g?tile('add-reel-'+i,q.name,stills['reel:'+i],{patch:q},'',q.note):null),'',true)],
         pictures:()=>[aim?el('div',{class:'aim'},el('p',{},aim.replace?`Choose a picture to put in place of ${Devices.nameOf(aim.replace)}. Press as many as you like to compare them.`:`Double-click a picture to expose it over ${name}.`),el('button',{class:'btn',id:'aim-done',onclick:()=>{ aim=null; draw(); }},'Done')):hint(live?'Double-click a picture to expose it over the others, or drag it into the strip below.':'Single pictures to build your own look from. Drag one to a track or into the strip below, or double-click it for a new clip.'),
           ...(aim&&!live&&f.files.some(q=>q.kind!=='sound')?[el('h2',{},'Your files'),el('div',{class:'pics small'},own(f.files.filter(q=>q.kind!=='sound')))]:[]),...sets(g=>PICTURES().filter(k=>groupOf(k)===g).map(k=>tile('add-pic-'+k,SCENES[k].name,sceneStills[k],{scene:k},'scene.'+k)),'small')],
         effects:()=>[hint(`Drag an effect into the strip below${live?'':', or onto a clip or track'}, or double-click to add it to ${name}.`),...Object.entries(FX_KINDS).flatMap(([k,[n]])=>[el('h2',{},n),el('div',{class:'pics small fx'},Object.keys(EFFECTS).filter(id=>HELP_FX[id].kind===k).map(id=>tile('add-fx-'+id,EFFECTS[id].name,fxStills[id],{fx:id},'fx.'+id)))])],
@@ -128,7 +129,7 @@ const UI = (() => {
       Ear.can.input()?el('button',{class:'btn',id:'ear-input','aria-pressed':String(Ear.kind==='input'),onclick:()=>App.listen('input')},'Microphone or interface'):null,
       Ear.can.system()?el('button',{class:'btn',id:'ear-system','aria-pressed':String(Ear.kind==='system'),onclick:()=>App.listen('system')},'This computer'):null,
       on?el('button',{class:'btn',id:'ear-stop',onclick:()=>App.deaf()},'Stop'):null));
-    if(!on) parts.push(el('p',{class:'hint'},Desktop?'This computer follows whatever Windows is playing. Sound sent through an ASIO driver may skip Windows, so use an interface input for that.':Ear.can.system()?'This computer: choose Entire screen, then switch on system audio in the browser\'s window. Sound sent through an ASIO driver may skip Windows, so use an interface input for that.':'To follow the sound playing inside your computer, open the copy in your Grains folder.'));
+    if(!on) parts.push(el('p',{class:'hint'},Desktop?'This computer follows whatever Windows is playing. Sound sent through an ASIO driver may skip Windows, so use an interface input for that.':Ear.can.system()?'This computer: choose Entire screen, then switch on system audio in the browser\'s window. Sound sent through an ASIO driver may skip Windows, so use an interface input for that.':'To follow the sound playing inside your computer, open the copy on your own computer.'));
     if(on&&Ear.kind==='input'){ const box=el('div'); parts.push(box); Ear.inputs().then(l=>{ if(l.length>1) box.append(el('div',{class:'pick'},el('span',{},'Input'),chips('Input',l,Ear.device,v=>App.listen('input',v),'ear-dev'))); }); }
     parts.push(el('div',{class:'meters'},Object.entries(Ear.names).map(([k,n])=>{ const b=el('i'); ticks.push(()=>{ b.style.transform=`scaleX(${Ear.v[k].toFixed(3)})`; }); return el('div',{class:'meter'},el('span',{},n),el('div',{},b)); })),
       setting(S('react','Reaction',0,2,1)),setting(S('smooth','Smoothness',0,1,.45)),setting(S('sens','Sensitivity',.25,8,1,{log:1})),
@@ -142,7 +143,28 @@ const UI = (() => {
     $('body').querySelectorAll('h2').forEach(h=>{ const n=h.nextElementSibling; h.hidden=q.length>0&&n?.classList.contains('pics')&&!n.querySelector('.pic:not([hidden])')||!!n?.classList.contains('pics')&&![...n.children].some(c=>!c.hidden); });
   }
   // Opens the Add tab for a purpose: another exposure, or a picture to put in place of one.
-  function browse(to,why){ shelf=to; find=''; aim=to==='pictures'?why||{add:true}:null; if($('panel').hidden) toggle(true); go('add'); }
+  function browse(to,why){ shelf=to; find=''; aim=to==='pictures'?why||{add:true}:why||null; if($('panel').hidden) toggle(true); go('add'); }
+  // Q puts another preset in the chosen clip, or another picture in place of one, without moving anything.
+  function swap(){
+    if(aim?.replace||aim?.clip){ aim=null; return draw(); } const l=document.activeElement?.closest?.('.dev')?.move?.o, r=Cut.on?Cut.cur():null; if(l?.scene) browse('pictures',{replace:l}); else if(!r) browse('pictures',{replace:App.patch.layers[0]}); else if(r.kind==='clip') browse('reels',{clip:r.clip}); else return say('Press a clip first, then Q to swap what is in it');
+    const L=tiles(), b=L.find(b=>b.getAttribute('aria-pressed')==='true')||L[0]; b?.focus({preventScroll:true}); b?.scrollIntoView({block:'center'}); }
+  const tiles=()=>[...$('body').querySelectorAll('.pic[data-find]')].filter(b=>b.offsetParent);
+  function ready(b){ if(!b) return; document.querySelectorAll('.pic.ready').forEach(x=>x.classList.remove('ready')); if(!b.hasAttribute('aria-pressed')) b.classList.add('ready'); b.focus({preventScroll:true}); b.scrollIntoView({block:'nearest'}); }
+  // The browser by keyboard: down from the search field into the results, arrows to go about, Enter to add.
+  function hands(e){
+    const t=e.target, k=e.key; if(e.ctrlKey||e.metaKey||e.altKey) return; const stop=()=>{ e.preventDefault(); e.stopPropagation(); };
+    if(t.id==='find'){ if(k==='ArrowDown'||k==='Enter'){ stop(); ready(tiles()[0]); } else if(k==='Escape'){ stop(); if(find){ find=t.value=''; sift(); } else t.blur(); } return; }
+    if(!t.matches('.pic[data-find]')) return; if(k==='Escape'){ stop(); if(aim){ aim=null; draw(); } return document.activeElement?.blur(); } const L=tiles(), i=L.indexOf(t); let n;
+    if(k==='ArrowLeft'||k==='ArrowRight') n=L[i+(k==='ArrowLeft'?-1:1)]; else if(k==='Home') n=L[0]; else if(k==='End') n=L.at(-1); else if(k==='ArrowUp'||k==='ArrowDown'){ const r=t.getBoundingClientRect(), x=r.left+r.width/2, up=k==='ArrowUp'; let best=1e9; for(const b of L){ const q=b.getBoundingClientRect(), dy=up?r.top-q.bottom:q.top-r.bottom; if(dy<-4) continue; const d=dy*3+Math.abs(q.left+q.width/2-x); if(d<best){ best=d; n=b; } } if(!n&&up){ stop(); return $('find')?.focus(); } } else return;
+    stop(); ready(n); }
+  // Hidden on the timeline to leave more room for the film. Anything that needs it brings it back.
+  let slim=false; try{ slim=localStorage.getItem('grains.slim')==='1'; }catch{}
+  function shelfOn(v){ slim=!v; try{ localStorage.setItem('grains.slim',slim?'1':'0'); }catch{} document.body.classList.toggle('slim',slim); $('shelf').setAttribute('aria-pressed',!slim); if(Cut.on) requestAnimationFrame(()=>Cut.resize()); }
+  // Keys that work on both halves of the app. True if this was one of them.
+  function key(e){
+    const alt=e.altKey, k=alt&&/^(Digit\d|Key[A-Z])$/.test(e.code)?e.code.slice(-1).toLowerCase():e.key.toLowerCase();
+    const f=alt?{b:()=>Cut.on?shelfOn(slim):toggle(),5:()=>Cut.on?shelfOn(slim):toggle(),7:()=>tab==='learn'&&!$('panel').hidden&&!(slim&&Cut.on)?Cut.on?go('add'):toggle(false):Learn.open('start')}[k]:e.shiftKey?null:{f:()=>{ if($('panel').hidden) toggle(true); if(!aim) go('add'); const f=$('find'); f?.focus(); f?.select(); },',':()=>{ if($('panel').hidden) toggle(true); if(Cut.on) return go('film'); go('reels'); const d=$('body').querySelector('details'); d.open=true; d.scrollIntoView(); }}[k];
+    if(!f) return false; if(!e.repeat) f(); return true; }
   function draw(){
     Devices.draw(); if($('panel').hidden) return;
     const f=document.activeElement?.id, b=$('body'), y=b.scrollTop; ticks=[];
@@ -164,23 +186,23 @@ const UI = (() => {
   }
   function music(){ if($('panel').hidden){ tab='music'; toggle(true); } else go('music'); }
   let sayT; const say=t=>{ const s=$('say'); s.textContent=t; s.classList.add('on'); clearTimeout(sayT); sayT=setTimeout(()=>s.classList.remove('on'),3200); };
-  function go(t){ if(!views[t]) return; $('help').setAttribute('aria-pressed',t==='learn'); if(t!=='add') aim=null; tab=t; document.body.classList.remove('devs'); $('body').scrollTop=0; draw(); $('body').scrollTop=0; }
+  function go(t){ if(!views[t]) return; if(slim&&Cut.on) shelfOn(true); $('help').setAttribute('aria-pressed',t==='learn'); if(t!=='add') aim=null; tab=t; document.body.classList.remove('devs'); $('body').scrollTop=0; draw(); $('body').scrollTop=0; }
   const drawTabs=()=>$('tabs').replaceChildren(...tabs.map(([k,n])=>el('button',{role:'tab',id:'tab-'+k,'aria-controls':'body',onclick:()=>go(k)},n)));
   function mode(cut){                       // between the live controls and the timeline's
     if(cut){ liveTab=tab; mode.open=!$('panel').hidden; tabs=CUT_TABS; tab=cutTab; } else { cutTab=tab==='export'?'film':tab; tabs=TABS; tab=liveTab; }
-    aim=null; find=''; if(tab==='learn'&&cut) tab='add'; $('close').hidden=cut; drawTabs(); $('panel').hidden=false; toggle(cut||mode.open);
+    aim=null; find=''; if(tab==='learn'&&cut) tab='add'; $('close').hidden=cut; $('shelf').hidden=!cut; drawTabs(); $('panel').hidden=false; toggle(cut||mode.open);
   }
   // Something else was chosen on the timeline: show its controls, unless the open tab suits it already.
   // The shelves of presets, pictures and files are the same whatever is chosen, so they are left alone.
   const scope=()=>{ const same=Cut.on&&!aim&&(tab==='add'&&/^(reels|pictures|own)$/.test(shelf)||tab==='learn'&&Learn.page!=='lesson'&&!/^(fx|scene)\./.test(Learn.page)); aim=null; if(same){ Devices.draw(); top(); } else draw(); };
   function init(){
-    drawTabs(); Devices.init(); document.addEventListener('dragend',()=>{ carry=null; });
+    drawTabs(); Devices.init(); shelfOn(!slim); $('shelf').onclick=()=>shelfOn(slim); $('body').addEventListener('keydown',hands); document.addEventListener('dragend',()=>{ carry=null; });
     $('tabs').addEventListener('keydown',e=>{ const d={ArrowLeft:-1,ArrowRight:1}[e.key]; if(!d) return; e.preventDefault(); e.stopPropagation();
       const i=tabs.findIndex(t=>t[0]===tab); go(tabs[(i+d+tabs.length)%tabs.length][0]); $('tab-'+tab).focus(); });
     $('doc').onclick=docMenu; $('save-now').onclick=()=>Cut.on?Files.save():savePreset(); $('help').onclick=()=>tab==='learn'&&!$('panel').hidden?Cut.on?go('add'):toggle(false):Learn.open('start'); $('t-live').onclick=()=>Cut.close(); $('timeline').onclick=()=>Cut.open(); $('t-export').onclick=()=>go('export');
     $('close').onclick=()=>toggle(false); $('devs').onclick=()=>Devices.swap(true); $('open').onclick=()=>{ toggle(true); $('tab-'+tab).focus({preventScroll:true}); };
   }
   function title(p){ $('reelName').textContent=p.name; $('reelNote').textContent=p.note; top(); }
-  return {init,draw,top,confirm,savePreset,mode,go,scope,cx,views,choice,menu,ask,browse,groupOf,addRack:(F,r)=>Devices.addRack(F,r),fxStills,rackStills,showFx:id=>Devices.showFx(id),get carry(){return carry;},set carry(v){carry=v;},kit:{el,svg,slider,chips,pic,frac,unfrac,show},music,tickNow,toggle,say,title,stills,sceneStills,fresh(){ aim=null; },
+  return {init,draw,key,swap,top,confirm,savePreset,mode,go,scope,cx,views,choice,menu,ask,browse,groupOf,addRack:(F,r)=>Devices.addRack(F,r),fxStills,rackStills,showFx:id=>Devices.showFx(id),get carry(){return carry;},set carry(v){carry=v;},kit:{el,svg,slider,chips,pic,frac,unfrac,show},music,tickNow,toggle,say,title,stills,sceneStills,fresh(){ aim=null; },
     get tab(){return tab;},get state(){ return Cut.on?{tab:liveTab,open:mode.open}:{tab,open:!$('panel').hidden}; }, set state(s){ if(TABS.some(t=>t[0]===s?.tab)) tab=s.tab; if(s?.open) toggle(true); }};
 })();

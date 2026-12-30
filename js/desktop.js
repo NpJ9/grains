@@ -13,12 +13,13 @@ const Desktop = (() => {
   const place=async(name,what,ext)=>{ const f=await D.pickSave(name,what,ext.slice(1)); if(!f) throw new DOMException('Cancelled','AbortError'); return handle(f); };
 
   // What js/files.js needs from a disk.
-  const disk={real:true,start:()=>D.start(),pickSave:name=>D.pickSave(name,'Grains film','grains'),pickOpen:()=>D.pickOpen(),writer:handle,ask:D.askSave,film:f=>D.film(f?.token||null),title:D.title,busy:D.busy,recent:()=>D.recent(),adopt:D.adopt,
+  const disk={real:true,start:()=>D.start(),pickSave:name=>D.pickSave(name,'Film','grains'),pickOpen:()=>D.pickOpen(),writer:handle,ask:D.askSave,film:f=>D.film(f?.token||null),title:D.title,busy:D.busy,recent:()=>D.recent(),adopt:D.adopt,
     async blob(f){ const r=await fetch('/__file/'+f.token); if(!r.ok) throw 0; return r.blob(); }};
 
   // ---- keys that only make sense here
   addEventListener('keydown',e=>{
-    const k=e.key.toLowerCase(), c=e.ctrlKey||e.metaKey; if(k==='f11'){ e.preventDefault(); if(!e.repeat) D.full(); return; } if(!c||e.altKey) return;
+    const k=e.key.toLowerCase(), c=e.ctrlKey||e.metaKey; if(c&&!e.altKey&&/^[+=\-_0]$/.test(k)){ e.preventDefault(); e.stopImmediatePropagation(); return D.zoom(k==='0'?0:/[+=]/.test(k)?1:-1); }     // everything larger or smaller
+    if(k==='f11'&&!c){ e.preventDefault(); if(!e.repeat) D.full(); return; } if(!c||e.altKey) return;
     const f=k==='r'&&e.shiftKey?()=>{ if(Cut.on) UI.go('export'); }:k==='q'?D.quit:null; if(f){ e.preventDefault(); e.stopImmediatePropagation(); if(!e.repeat) f(); } },true);
 
   D.onOpen(f=>Files.open(f).then(ok=>{ if(ok) Splash.leave(); })); D.onLeaving(async()=>{ Files.where(); try{ await Cut.away(); }finally{ D.left(); } });

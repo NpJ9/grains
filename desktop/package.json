@@ -1,7 +1,7 @@
 {
   "name": "grains",
-  "productName": "Grains",
-  "version": "1.9.0",
+  "productName": "Heliochrome",
+  "version": "2.0.0",
   "description": "Slow vintage film visuals that follow music, with a timeline for making videos",
   "author": "NpJ9",
   "private": true,
@@ -15,10 +15,10 @@
     "files": ["main.js", "preload.js", "icon.ico", "web/**"],
     "directories": { "output": "../out" },
     "electronLanguages": ["en-GB", "en-US"],
-    "fileAssociations": [{ "ext": "grains", "name": "Grains film", "description": "Grains film", "icon": "icon.ico" }],
+    "fileAssociations": [{ "ext": "grains", "name": "Heliochrome film", "description": "Heliochrome film", "icon": "icon.ico" }],
     "electronFuses": { "runAsNode": false, "enableNodeOptionsEnvironmentVariable": false, "enableNodeCliInspectArguments": false, "onlyLoadAppFromAsar": true },
     "win": { "target": "nsis", "icon": "icon.ico" },
-    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Grains-Setup-${version}.${ext}", "deleteAppDataOnUninstall": false },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Heliochrome-Setup-${version}.${ext}", "deleteAppDataOnUninstall": false },
     "publish": null
   }
 }

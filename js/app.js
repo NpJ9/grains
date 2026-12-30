@@ -62,7 +62,7 @@ const App = (() => {
   A.forgetRack=id=>{ const i=A.racks.findIndex(r=>r.id===id); if(i<0) return; const [r]=A.racks.splice(i,1); persist(); UI.draw(); UI.say(`Deleted ${r.name} from your racks`); };
   A.findRack=k=>typeof k==='number'?RACKS[k]:A.racks.find(r=>r.id===k);
   A.copy=()=>{ const t=JSON.stringify(pack(A.patch),(k,v)=>typeof v==='number'?+v.toFixed(4):v); (navigator.clipboard?.writeText(t)??Promise.reject()).then(()=>UI.say('Settings copied'),()=>{ $('load-code').value=t; $('load-code').select(); UI.say('Copy the selected text'); }); };
-  A.paste=t=>{ let o; try{ o=JSON.parse(t); }catch{} if(!Array.isArray(o?.layers)) return UI.say('That text is not a Grains preset'); use(o,'pasted'); };
+  A.paste=t=>{ let o; try{ o=JSON.parse(t); }catch{} if(!Array.isArray(o?.layers)) return UI.say('That text is not a preset'); use(o,'pasted'); };
 
   // ---- live music
   A.heard=t=>{ if(t) UI.say(t); $('music').textContent=Ear.on?'Listening':'Music'; UI.draw(); };
@@ -149,12 +149,15 @@ const App = (() => {
     ['pointermove','pointerdown','keydown','focusin'].forEach(e=>addEventListener(e,wake,{passive:true}));
     addEventListener('keydown',e=>{
       const t=e.target, typing=t.matches?.('input:not([type=range]),textarea');
+      // After using the mouse, Tab goes between Live and the timeline, as in Ableton Live. For anyone finding their way with the keyboard alone it moves on to the next button, as everywhere.
+      if(e.key==='Tab'){ if(!Timeline.byHand||typing||e.ctrlKey||e.altKey||document.querySelector('dialog[open]')) Timeline.byHand=false; else { e.preventDefault(); if(e.repeat||Cut.busy) return; return e.shiftKey?Cut.on&&Timeline.flip():Timeline.latch('tab',()=>Cut.on?Cut.close():Cut.open()); } }
+      if((e.ctrlKey||e.metaKey)&&!typing&&UI.key(e)) return e.preventDefault();
       if(Cut.on) return Timeline.key(e,typing);
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!typing){ e.preventDefault(); return A.undo(); }
       if(typing||e.ctrlKey||e.metaKey||e.altKey) return;
       if(e.key===' '&&t.tagName!=='BUTTON'){ e.preventDefault(); return A.pause(); }
       if(t.type==='range'&&e.key.startsWith('Arrow')) return;
-      const k={arrowleft:()=>A.step(-1),arrowright:()=>A.step(1),s:A.shuffle,f:A.full,c:()=>UI.toggle(),h:()=>UI.toggle(),t:A.tap,m:()=>UI.music(),'?':()=>Learn.open('start')}[e.key.toLowerCase()];
+      const k={arrowleft:()=>A.step(-1),arrowright:()=>A.step(1),s:A.shuffle,f:A.full,c:()=>UI.toggle(),h:()=>UI.toggle(),t:A.tap,m:()=>UI.music(),q:()=>UI.swap(),'?':()=>Learn.open('start')}[e.key.toLowerCase()];
       if(k&&!(e.repeat&&e.key.length===1)){ e.preventDefault(); k(); }
     });
     addEventListener('resize',()=>A.resize()); new ResizeObserver(()=>A.resize()).observe(cv);

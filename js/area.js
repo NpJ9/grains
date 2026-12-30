@@ -17,8 +17,9 @@ const Area = (() => {
   // ---- showing it
   function paint(){
     if(!Cut.on) return; const box=Timeline.box, w=now(), x=b=>(b*Timeline.ppb).toFixed(1)+'px'; box.querySelectorAll('.sel,.caret').forEach(e=>e.remove());
-    box.querySelectorAll('.dot.in').forEach(d=>d.classList.remove('in'));
-    if(w) for(const r of w.rs){ const alone=w.rs.length===1&&r.kind==='lane'&&(w.b-w.a)*Timeline.ppb>44&&r.L.list.some(q=>q.o.a?.[r.L.s.k]&&q.to>w.a&&q.from<w.b);
+    box.querySelectorAll('.dot.in').forEach(d=>d.classList.remove('in')); box.querySelectorAll('.clip.lit').forEach(d=>d.classList.remove('lit')); box.classList.toggle('lighting',!!w); document.getElementById('band')?.remove();
+    if(w) document.getElementById('rlane')?.append(el('div',{id:'band',style:`left:${x(w.a)};width:${x(w.b-w.a)}`},el('span',{},Timeline.long(w.b-w.a))));
+    if(w) for(const r of w.rs){ r.clips?.forEach(c=>{ if(c.start<w.b-.01&&c.start+c.len>w.a+.01) document.getElementById('k-'+c.id)?.classList.add('lit'); }); const alone=w.rs.length===1&&r.kind==='lane'&&(w.b-w.a)*Timeline.ppb>44&&r.L.list.some(q=>q.o.a?.[r.L.s.k]&&q.to>w.a&&q.from<w.b);
       r.lane.append(el('div',{class:'sel',style:`left:${x(w.a)};width:${x(w.b-w.a)}`},alone?['l','r','t','b','tl','tr','bl','br'].map(h=>el('b',{class:'hnd '+h,'data-h':h})):null));
       if(r.kind==='lane') r.lane.querySelectorAll('.dot').forEach(d=>{ if(+d.dataset.x>=w.a-eps&&+d.dataset.x<=w.b+eps) d.classList.add('in'); }); }
     else if(here){ const r=rows().find(r=>r.id===here); r?.lane.append(el('div',{class:'caret',style:'left:'+x(Cut.mark)})); }
@@ -26,12 +27,11 @@ const Area = (() => {
 
   // ---- hands
   function sweep(e,id){                      // press sets the cursor; drag highlights, across as many rows as you like
-    const old=e.shiftKey&&(area?{a:area.a,b:area.b,rows:area.rows}:here?{a:Cut.mark,b:Cut.mark,rows:[here]}:null), a0=old?(Timeline.beatAt(e)>(old.a+old.b)/2?old.a:old.b):Timeline.toEdges(Timeline.beatAt(e),null,e), box=Timeline.box; let moved=false;
-    const go=m=>{ const q=box.getBoundingClientRect(); if(m.clientX>q.right-16) box.scrollLeft+=14; else if(m.clientX<q.left+Timeline.HEAD()+6) box.scrollLeft-=14;
-      const b=Timeline.toEdges(Timeline.beatAt(m),null,m), rs=rows(), ids=rs.map(r=>r.id), mine=(old?old.rows:[id]).map(i=>ids.indexOf(i)).filter(i=>i>=0); let j=rs.findIndex(r=>m.clientY<r.lane.getBoundingClientRect().bottom); if(j<0) j=rs.length-1;
-      area=Math.abs(b-a0)>eps?{a:Math.min(a0,b),b:Math.max(a0,b),rows:ids.slice(Math.min(j,...mine),Math.max(j,...mine)+1)}:null; paint(); };
+    const old=e.shiftKey&&(area?{a:area.a,b:area.b,rows:area.rows}:here?{a:Cut.mark,b:Cut.mark,rows:[here]}:null), a0=old?(Timeline.beatAt(e)>(old.a+old.b)/2?old.a:old.b):Timeline.toEdges(Timeline.beatAt(e),null,e); let moved=false;
+    const go=m=>{ const b=Timeline.toEdges(Timeline.beatAt(m),null,m), rs=rows(), ids=rs.map(r=>r.id), mine=(old?old.rows:[id]).map(i=>ids.indexOf(i)).filter(i=>i>=0); let j=rs.findIndex(r=>m.clientY<r.lane.getBoundingClientRect().bottom); if(j<0) j=rs.length-1;
+      area=Math.abs(b-a0)>eps?{a:Math.min(a0,b),b:Math.max(a0,b),rows:ids.slice(Math.min(j,...mine),Math.max(j,...mine)+1)}:null; paint(); if(m!==e) Timeline.tip(m,area?`${Timeline.spot(area.a)}, ${Timeline.long(area.b-area.a)}`:''); };
     if(old) go(e);
-    Timeline.hold(m=>{ if(!moved&&Math.abs(m.clientX-e.clientX)<4&&Math.abs(m.clientY-e.clientY)<8) return; moved=true; go(m); },()=>{ here=id; if(!moved&&!old) area=null; Cut.place(area?area.a:a0); paint(); Timeline.state(); });
+    Timeline.hold(m=>{ if(!moved&&Math.abs(m.clientX-e.clientX)<4&&Math.abs(m.clientY-e.clientY)<8) return; moved=true; go(m); },()=>{ Timeline.tip(null,''); here=id; if(!moved&&!old) area=null; Cut.place(area?area.a:a0); paint(); Timeline.state(); },true);
   }
   function reach(clip,id){                   // Shift-click a clip: highlight from what was chosen to here
     const r=bounds(), rs=rows().map(q=>q.id), a=Math.min(r?r.a:clip.start,clip.start), b=Math.max(r?r.b:0,clip.start+clip.len), n=[id,...(r?r.rs.map(q=>q.id):[])].map(i=>rs.indexOf(i)); area={a,b,rows:rs.slice(Math.min(...n),Math.max(...n)+1)}; here=id; Cut.place(a); paint(); Timeline.state();
@@ -39,8 +39,8 @@ const Area = (() => {
   function carry(e){                         // drag a highlighted area by a clip's title bar; Ctrl leaves a copy behind
     const w=now(), was={a:area.a,b:area.b,rows:[...area.rows]}, from=Timeline.beatAt(e), all=rows(), kinds=w.rs.every(r=>r.kind==='track'), order=all.filter(r=>r.kind==='track').map(r=>r.id), first=order.indexOf(was.rows[0]), row0=order.indexOf(Timeline.under(e)?.dataset.track); let moved=false, up=0, dx=0;
     Timeline.hold(m=>{ if(!moved&&Math.abs(m.clientX-e.clientX)<4&&Math.abs(m.clientY-e.clientY)<6) return; moved=true; const d=Timeline.beatAt(m)-from; dx=Math.max(-was.a,Timeline.toEdges(was.a+d,null,m)-was.a);
-      if(kinds){ const j=order.indexOf(Timeline.under(m)?.dataset.track); if(j>=0) up=clamp(j-row0,-first,order.length-first-was.rows.length); area={a:was.a+dx,b:was.b+dx,rows:order.slice(first+up,first+up+was.rows.length)}; } else area={...was,a:was.a+dx,b:was.b+dx}; paint(); },
-      m=>{ if(!moved){ const c=Timeline.clipAt(e); if(c) Timeline.choose(c.kind,c.clip.id); return; } const to=area; area=was; const bits=grab(now()); if(!(m.ctrlKey||m.metaKey)) empty(now()); area=to; lay(bits,targets(bits,to.rows[0]),to.a); Cut.place(to.a); draw(); });
+      if(kinds){ const j=order.indexOf(Timeline.under(m)?.dataset.track); if(j>=0) up=clamp(j-row0,-first,order.length-first-was.rows.length); area={a:was.a+dx,b:was.b+dx,rows:order.slice(first+up,first+up+was.rows.length)}; } else area={...was,a:was.a+dx,b:was.b+dx}; paint(); Timeline.tip(m,`${Timeline.spot(area.a)}, ${Timeline.long(area.b-area.a)}`); },
+      m=>{ Timeline.tip(null,''); if(!moved){ const c=Timeline.clipAt(e); if(c) Timeline.choose(c.kind,c.clip.id); return; } const to=area; area=was; const bits=grab(now()); if(!(m.ctrlKey||m.metaKey)) empty(now()); area=to; lay(bits,targets(bits,to.rows[0]),to.a); Cut.place(to.a); draw(); },true);
   }
 
   // ---- taking and putting
@@ -87,6 +87,14 @@ const Area = (() => {
   function solo(){ const t=Cut.cur().track; if(!t) return say('Press a track first'); const was=t.solo; F().tracks.forEach(q=>delete q.solo); if(!was) t.solo=true; draw(); say(was?'Solo off':`Only ${t.name} is showing`); }
   function fades(v){ const cs=picked(); if(!cs.length) return say('Press a clip first'); cs.forEach(c=>{ c.in=c.out=Math.min(v,c.len/2); }); draw(); }
 
+  // Pieces cut from one clip, side by side, become one again.
+  function join(){ const w=bounds(); if(!w) return say('Drag over some clips first'); let n=0; const like=(c,s)=>JSON.stringify([s?c.file:c.patch,c.gain,c.p,c.m,c.a,!!c.off]);
+    for(const r of w.rs) if(r.clips){ const s=r.kind==='sound', k=s?60/F().bpm:1; let was=null; for(const c of r.clips.filter(c=>c.start<w.b-.01&&c.start+c.len>w.a+.01).sort((a,b)=>a.start-b.start)){
+      if(was&&Math.abs(was.start+was.len-c.start)<.02&&Math.abs(was.lead+was.len*k-c.lead)<.02&&like(was,s)===like(c,s)){ was.len=c.start+c.len-was.start; was.out=c.out; r.clips.splice(r.clips.indexOf(c),1); n++; } else was=c; } }
+    if(!n) return say('Only pieces cut from one clip, side by side, can be joined'); draw(); say('Joined'); }
+  function crop(){ const w=now(); if(!w) return say('Drag over some time first'); let n=0; for(const r of w.rs) if(r.clips) for(let c of r.clips.filter(c=>c.start<w.b-.01&&c.start+c.len>w.a+.01)){ const s=r.kind==='sound'; if(c.start<w.a-.01){ const d=Cut.halve(c,w.a,r.clips,s); r.clips.splice(r.clips.indexOf(c),1); c=d; n++; } if(c.start+c.len>w.b+.01){ Cut.halve(c,w.b,null,s); n++; } }
+    n?draw():say('There is nothing to crop there'); }
+
   // ---- time itself: these move everything that comes after, on every track
   function moveAuto(from,by){                // open a gap at from, or close by beats after it
     for(const {q} of Lanes.wide()){ const P=q.o.a[q.s.k]; if(by>0){ if(from>P.at(-1)[0]) continue; const i=knot(P,from,q.s), v=P[i][1], later=P.splice(i); P.push([from,v],...later.map(p=>[p[0]+by,...p.slice(1)])); }
@@ -110,6 +118,6 @@ const Area = (() => {
   function unzoom(){ const z=back.pop(); if(z) Timeline.scale(...z); }
   const menu=()=>[['Cut',cut,false,'Ctrl X'],['Copy',copy,false,'Ctrl C'],['Paste',paste,!board,'Ctrl V'],['Duplicate',duplicate,false,'Ctrl D'],['Delete',remove,false,'Delete'],['Loop this',loop,false,'Ctrl L']];
   const timeMenu=()=>[['Split',split,false,'Ctrl E'],['Duplicate time',doubleTime,false,'Ctrl Shift D'],['Delete time',deleteTime,false,'Ctrl Shift Delete']];
-  return {paint,sweep,reach,carry,at,pick,set,on,clear,copy,cut,paste,duplicate,remove,split,nudge,step,all,loop,takeLoop,mute,solo,fades,copyTime,cutTime,pasteTime,doubleTime,deleteTime,addTime,zoom,unzoom,menu,timeMenu,inLane,
+  return {paint,join,crop,clips:()=>{ const w=now(); return w?w.rs.filter(r=>r.kind==='track').flatMap(r=>r.clips.filter(c=>c.start<w.b-.01&&c.start+c.len>w.a+.01)):[]; },get bounds(){return bounds();},sweep,reach,carry,at,pick,set,on,clear,copy,cut,paste,duplicate,remove,split,nudge,step,all,loop,takeLoop,mute,solo,fades,copyTime,cutTime,pasteTime,doubleTime,deleteTime,addTime,zoom,unzoom,menu,timeMenu,inLane,
     lanes:()=>(now()?.rs||[]).filter(r=>r.kind==='lane').map(r=>r.L),has:()=>!!bounds(),covers:(id,b)=>{ const w=on(id); return !!w&&b>=w.a&&b<=w.b; },get full(){return !!board;},get here(){return here;},get area(){return area;}};
 })();

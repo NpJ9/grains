@@ -11,4 +11,4 @@ fs.rmSync(path.join(app, 'web'), { recursive:true, force:true });
 for (const f of ['index.html', 'css', 'js']) fs.cpSync(path.join(root, f), path.join(app, 'web', f), { recursive:true });
 if (!same) { execFileSync('npm', ['ci', '--no-fund', '--no-audit'], { cwd:app, stdio:'inherit', shell:true }); node('node_modules/electron/install.js'); }
 node('node_modules/electron-builder/cli.js', '--win', ...process.argv.includes('--dir') ? ['--dir'] : []);
-console.log('\n' + (process.argv.includes('--dir') ? path.join(home, 'out', 'win-unpacked', 'Grains.exe') : path.join(home, 'out', `Grains-Setup-${JSON.parse(fs.readFileSync(path.join(here, 'package.json'))).version}.exe`)));
+console.log('\n' + (process.argv.includes('--dir') ? path.join(home, 'out', 'win-unpacked', 'Heliochrome.exe') : path.join(home, 'out', `Heliochrome-Setup-${JSON.parse(fs.readFileSync(path.join(here, 'package.json'))).version}.exe`)));

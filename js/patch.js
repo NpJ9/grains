@@ -107,7 +107,7 @@ function cleanPatch(x){                     // accepts anything, returns a patch
 
 window.waveShape=wave;
 // What live music does when nobody has patched it by hand. Amounts are gentle; the Reaction dial scales them.
-const EAR_LAYER={level:['level',.16],size:['bass',.045]}, EAR_FX={glitch:{amt:['hit',.35]},raster:{h:['bass',.30]},drip:{len:['level',.25]},matte:{size:['bass',.07]},multi:{x:['bass',.06]},hal:{glow:['bass',.30]},disp:{amt:['highs',.10]},warp:{amt:['bass',.20]},leak:{amt:['level',.35]},echo:{zoom:['bass',.10]},swoosh:{len:['hit',.14]},flare:{str:['highs',.30]}};
+const EAR_LAYER={level:['level',.16],size:['bass',.045]}, EAR_FX={rays:{amt:['bass',.22]},rings:{amt:['hit',.30]},ball:{size:['bass',.05]},oil:{bands:['bass',.12]},spin:{turn:['hit',.08]},glitch:{amt:['hit',.35]},raster:{h:['bass',.30]},drip:{len:['level',.25]},matte:{size:['bass',.07]},multi:{x:['bass',.06]},hal:{glow:['bass',.30]},disp:{amt:['highs',.10]},warp:{amt:['bass',.20]},leak:{amt:['level',.35]},echo:{zoom:['bass',.10]},swoosh:{len:['hit',.14]},flare:{str:['highs',.30]}};
 // Your own files stay as they were filmed unless you link something to them.
 const earLink=(o,k)=>o.scene?(SCENES[o.scene].own?null:SCENES[o.scene].ear?.[k]||EAR_LAYER[k]):EAR_FX[o.id]?.[k];
 

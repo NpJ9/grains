@@ -1,18 +1,29 @@
-<!DOCTYPE html><meta charset="utf-8"><title>Grains icon</title>
+<!DOCTYPE html><meta charset="utf-8"><title>Heliochrome icon</title>
 <!-- Draws the app's icon. Open it to see every size; build.mjs does not need it, icon.ico is kept beside it. -->
-<body style="background:#777;display:flex;gap:16px;align-items:end;padding:20px"><script>
-// A lamp swung round in front of an open shutter: one bright arc that fades along its tail.
+<body style="background:linear-gradient(90deg,#1b1b1b 50%,#ddd 50%);display:flex;flex-wrap:wrap;gap:16px;align-items:end;padding:20px"><script>
+// The Interference logo over the Liquid light opening: a sun in slices that do not quite line up, one of them rose, on a film of oil.
+const fr=x=>x-Math.floor(x), mixN=(a,b,f)=>a+(b-a)*f, step=(a,b,x)=>{ x=Math.min(1,Math.max(0,(x-a)/(b-a))); return x*x*(3-2*x); };
+const hash=(x,y)=>{ const s=Math.sin(x*127.1+y*311.7)*43758.5453; return fr(s); };
+const noise=(x,y)=>{ const i=Math.floor(x), j=Math.floor(y); let f=x-i, g=y-j; f=f*f*(3-2*f); g=g*g*(3-2*g); return mixN(mixN(hash(i,j),hash(i+1,j),f),mixN(hash(i,j+1),hash(i+1,j+1),f),g); };
+const fbm=(x,y)=>{ let s=0, a=.5; for(let i=0;i<5;i++){ s+=a*noise(x,y); [x,y]=[1.6*x-1.2*y+7.3,1.2*x+1.6*y+7.3]; a*=.5; } return s/.97; };
+let film=null; function oil(){
+  if(film) return film; const M=512, c=document.createElement('canvas'), x=c.getContext('2d'), im=x.createImageData(M,M), C=[[255,96,18],[232,20,66],[96,22,150],[6,120,128]]; c.width=c.height=M;
+  for(let j=0;j<M;j++) for(let i=0;i<M;i++){
+    const px=(i/M-.5)*2.3+3.1, py=(j/M-.5)*2.3+1.7; let wx=fbm(px*1.1,py*1.1), wy=fbm(px*1.1+5.2,py*1.1+5.2); [wx,wy]=[fbm(px*1.2+wx*2.2,py*1.2+wy*2.2),fbm(px*1.2+wx*2.2+8.3,py*1.2+wy*2.2+8.3)];
+    const ux=px*1.25+wx*2.4, uy=py*1.25+wy*2.4, bx=Math.floor(ux), by=Math.floor(uy); let m=9, m2=9, id=0; for(let q=-1;q<2;q++) for(let p=-1;p<2;p++){ const a=bx+p, b=by+q, r=hash(a,b), s=hash(a+9,b+4), dx=a+.5+.42*Math.sin(6.28*r)-ux, dy=b+.5+.42*Math.sin(6.28*s)-uy, k=(dx*dx+dy*dy)*(.7+.6*r); if(k<m){ m2=m; m=k; id=hash(a+3,b+3); } else m2=Math.min(m2,k); }
+    const e=Math.sqrt(m2)-Math.sqrt(m), rim=step(0,.15,e), h=fr((id*3+wx*1.2)*.5)*4, n=Math.floor(h), A=C[n], B=C[(n+1)%4], v=rim*(.42+1.05*step(.95,0,Math.sqrt(m))), lit=step(.05,0,Math.abs(e-.2))*60, o=4*(j*M+i);
+    for(let k=0;k<3;k++) im.data[o+k]=Math.min(255,mixN(A[k],B[k],h-n)*v+lit*[1,.8,.55][k]); im.data[o+3]=255; }
+  c.getContext('2d').putImageData(im,0,0); return film=c;
+}
 function icon(n){
-  const c=document.createElement('canvas'), k=4, N=n*k; c.width=c.height=N; const x=c.getContext('2d'), small=n<=32, r=N*.21;
-  x.beginPath(); x.roundRect(N*.03,N*.03,N*.94,N*.94,r); x.clip(); const g=x.createRadialGradient(N*.5,N*.55,0,N*.5,N*.5,N*.75); g.addColorStop(0,'#2a1420'); g.addColorStop(1,'#0b0709'); x.fillStyle=g; x.fillRect(0,0,N,N);
-  x.globalCompositeOperation='lighten';
-  const arc=(w,[r_,g_,b_],soft)=>{ x.filter=soft?`blur(${N*soft}px)`:'none'; const y=soft?document.createElement('canvas'):null; if(y) y.width=y.height=N; const q=y?y.getContext('2d'):x; q.globalCompositeOperation='lighten'; q.lineCap='round';
-    for(let i=0,n=160;i<n;i++){ const t=(i+1)/n, v=Math.pow(t,1.3), A=-.35+i/n*5.1; q.strokeStyle=`rgb(${r_*v},${g_*v},${b_*v})`; q.lineWidth=N*w*(.25+.75*t); q.beginPath(); q.arc(N*.5,N*.5,N*.275,A,A+5.1/n*1.2); q.stroke(); }
-    if(y) x.drawImage(y,0,0); x.filter='none'; };
-  if(!small) arc(.24,[150,30,60],.045); arc(small?.24:.15,[255,70,95],small?0:.012); arc(small?.15:.08,[255,165,90],small?0:.008); arc(small?.07:.032,[255,244,222],small?0:.003);
-  x.globalCompositeOperation='lighter';
-  const A=-.35+5.1, X=N*(.5+.275*Math.cos(A)), Y=N*(.5+.275*Math.sin(A)), h=x.createRadialGradient(X,Y,0,X,Y,N*(small?.17:.2)); h.addColorStop(0,'#fffaf0'); h.addColorStop(.25,'#ffd9a0'); h.addColorStop(.55,'rgba(255,95,115,.35)'); h.addColorStop(1,'rgba(255,95,115,0)'); x.globalAlpha=1; x.fillStyle=h; x.fillRect(0,0,N,N);
+  const c=document.createElement('canvas'), k=4, N=n*k, small=n<=32; c.width=c.height=N; const x=c.getContext('2d'), P=N*(small?0:.03);
+  x.beginPath(); x.roundRect(P,P,N-2*P,N-2*P,N*.21); x.clip(); x.fillStyle='#0b0709'; x.fillRect(0,0,N,N); x.imageSmoothingQuality='high'; x.drawImage(oil(),P,P,N-2*P,N-2*P);
+  const g=x.createRadialGradient(N/2,N/2,N*.12,N/2,N/2,N*.62); g.addColorStop(0,'rgba(10,5,9,.84)'); g.addColorStop(.62,'rgba(10,5,9,.62)'); g.addColorStop(1,'rgba(10,5,9,.12)'); x.fillStyle=g; x.fillRect(0,0,N,N);
+  // small sizes get fewer, thicker slices, on whole pixels
+  const by=small?[-1,1.6,-1.2,.8]:[0,5,-7,11,-4,8,-3,0], R=small?Math.round(n*.19)*2*k:N*.322, H=R*2/by.length, top=small?0:N*.0085, end=small?k:top, U=small?k*Math.max(1,n/20):R/41, rose=small?1:3, S=(d,q)=>{ const a=-R+q*H+top, b=a+H-top-end; x.beginPath(); for(let i=0;i<=24;i++){ const y=a+(b-a)*i/24, w=Math.sqrt(Math.max(0,R*R-y*y)); i?x.lineTo(N/2+d*U+w,N/2+y):x.moveTo(N/2+d*U+w,N/2+y); } for(let i=24;i>=0;i--){ const y=a+(b-a)*i/24, w=Math.sqrt(Math.max(0,R*R-y*y)); x.lineTo(N/2+d*U-w,N/2+y); } x.closePath(); x.fill(); };
+  if(!small){ x.save(); x.filter=`blur(${N*.035}px)`; x.globalAlpha=.5; by.forEach((d,q)=>{ x.fillStyle=q===rose?'#ff5a78':'#ffc9a0'; S(d,q); }); x.restore(); }
+  by.forEach((d,q)=>{ x.fillStyle=q===rose?'#ff8d92':'#f7f3ed'; S(d,q); });
   const o=document.createElement('canvas'); o.width=o.height=n; const y=o.getContext('2d'); y.imageSmoothingQuality='high'; y.drawImage(c,0,0,n,n); return o;
 }
-const SIZES=[16,20,24,32,40,48,64,128,256]; for(const n of SIZES) document.body.append(icon(n));
+const SIZES=[16,20,24,32,40,48,64,128,256]; for(const n of [...SIZES,...SIZES]) document.body.append(icon(n));
 </script>

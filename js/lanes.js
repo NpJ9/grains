@@ -267,6 +267,6 @@ const Lanes = (() => {
     if(L.list.some(get)) items.push(['Clear all of this automation',()=>clear(L.t,L.key),false,'Ctrl Delete'],...(L.slim?[]:[['Fold this lane',()=>thin([L.id],true)]])); if(q) items.push(...Midi.items(q.o,s.k)); return items; }
   // Automation that belongs to tracks and the whole film, for commands that open or close gaps in time.
   const wide=()=>[...Cut.film.tracks,null].flatMap(t=>drawn(t).filter(k=>k.in==='track'||k.in==='fx').map(k=>({t,key:k,q:spans(k,t)[0]})));
-  return {refresh,keyFor,fxAt,specOf,partOf,down,over,menu,take,give,wipe,slide,wide,put,clear,spans,toggle,toggleAll,automate,touched,isOpen,marked,isThin,thin,thinAll,allThin,open,leave,removePoint,unpick,get point(){return hasPoint();},
+  return {refresh,keyFor,fxAt,specOf,partOf,down,over,menu,take,give,wipe,slide,wide,put,clear,spans,toggle,toggleAll,automate,touched,tip:(e,t)=>say(e,t),place,isOpen,marked,isThin,thin,thinAll,allThin,open,leave,removePoint,unpick,get point(){return hasPoint();},
     get pencil(){return pencil;},set pencil(v){ pencil=v; $('dock').classList.toggle('pencil',v); }};
 })();

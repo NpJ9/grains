@@ -2,7 +2,7 @@
 // The part that touches the disk comes from js/desktop.js in the app, or from webDisk below in a browser.
 //   a disk has: real (it can save over the same file), start, pickSave, pickOpen, writer, blob, ask, film, title, busy, recent
 const webDisk=()=>{
-  const real=window.self===window.top&&!!window.showSaveFilePicker, held=new Map(), TYPE=[{description:'Grains film',accept:{'application/octet-stream':['.grains']}}]; let db;
+  const real=window.self===window.top&&!!window.showSaveFilePicker, held=new Map(), TYPE=[{description:'Film',accept:{'application/octet-stream':['.grains']}}]; let db;
   const store=()=>db??=new Promise((y,n)=>{ const r=indexedDB.open('grains-files',1); r.onupgradeneeded=()=>r.result.createObjectStore('recent'); r.onsuccess=()=>y(r.result); r.onerror=()=>n(r.error); });
   const list=async()=>{ try{ const d=await store(); return await new Promise((y,n)=>{ const q=d.transaction('recent').objectStore('recent').get('all'); q.onsuccess=()=>y(q.result||[]); q.onerror=()=>n(q.error); }); }catch{ return []; } };
   const hold=h=>{ for(const [token,q] of held) if(q===h) return {token,name:h.name}; const token=uid(); held.set(token,h); return {token,name:h.name}; };
@@ -17,19 +17,19 @@ const webDisk=()=>{
     ask:name=>UI.confirm(`Save the changes to ${name}?`,'If you do not save, the changes since the last save are lost.',[['save','Save'],['no','Do not save'],['cancel','Cancel']]),
     async film(f){ const h=f&&held.get(f.token); if(!h?.createWritable) return; const l=[{name:h.name,when:Date.now(),handle:h}]; for(const q of await list()) if(l.length<8&&!await q.handle.isSameEntry(h).catch(()=>true)) l.push(q); try{ (await store()).transaction('recent','readwrite').objectStore('recent').put(l,'all'); }catch{} },
     async recent(){ if(!real) return []; const l=[]; for(const q of await list()){ let h=q.handle; for(const g of held.values()) if(g.isSameEntry&&await g.isSameEntry(h).catch(()=>false)){ h=g; break; } l.push({...hold(h),name:q.name,when:q.when}); } return l; },
-    title(name,dirty){ document.title=name?`${name}${dirty?' (not saved)':''} - Grains`:'Grains film visuals'; }, busy(){} };
+    title(name,dirty,app){ document.title=name?`${name}${dirty?' (not saved)':''} - ${app}`:`${app} film visuals`; }, busy(){} };
 };
 
 const Files = (() => {
   const D=Desktop?.disk||webDisk(), KEY='grains.desk', get=()=>{ try{ return JSON.parse(localStorage.getItem(KEY))||{}; }catch{ return {}; } }, put=o=>{ try{ localStorage.setItem(KEY,JSON.stringify({...get(),...o})); }catch{} };
   // Only what the film holds counts as a change. Layers are numbered afresh each time, and fields may come in another order.
-  const gist=s=>{ try{ return JSON.stringify(cleanFilm(JSON.parse(s)),(k,v)=>k==='folded'?undefined:k==='layers'?v.map(({id,...l})=>l):typeof v==='number'?Math.round(v*1e5)/1e5:v); }catch{ return s; } };
+  const gist=s=>{ try{ return JSON.stringify(cleanFilm(JSON.parse(s)),(k,v)=>k==='folded'||k==='heights'?undefined:k==='layers'?v.map(({id,...l})=>l):typeof v==='number'?Math.round(v*1e5)/1e5:v); }catch{ return s; } };
   const hash=q=>{ const s=gist(q); let a=0xdeadbeef, b=0x41c6ce57; for(let i=0;i<s.length;i++){ const c=s.charCodeAt(i); a=Math.imul(a^c,2654435761); b=Math.imul(b^c,1597334677); } return (a>>>0).toString(36)+(b>>>0).toString(36)+s.length; };
   let file=null, saved='', seen=null, sig='', working='';          // file: {token,name} of the film on disk; saved: what the film was when last written; working: what is being done with it
   const now=()=>{ const s=Cut.stamp; if(s!==seen){ seen=s; sig=hash(s); } return sig; }, dirty=()=>!!Cut.film&&now()!==saved&&(!!file||filmEnd(Cut.film)>0);
   const settle=(f,s)=>{ file=f; saved=s; put({saved:s,file:!!f}); D.film(f||null); title(); if(Cut.on) UI.draw(); };
   const called=()=>file?file.name.replace(/\.grains$/i,''):Cut.film?.name;
-  let shown=''; const title=()=>{ const d=Cut.on&&dirty(), t=JSON.stringify([Cut.on?called():'',d]); if(t!==shown){ shown=t; D.title(...JSON.parse(t)); } UI.top(); };
+  let shown=''; const title=()=>{ const d=Cut.on&&dirty(), t=JSON.stringify([Cut.on?called():'',d,Splash.look.name]); if(t!==shown){ shown=t; D.title(...JSON.parse(t)); } UI.top(); };
   const status=()=>working==='save'?'Saving':!Cut.film?'':!D.real?'Kept in this browser':dirty()?file?'Changes not saved':'Not saved yet':file?'Saved':'New film';
   const loaded=async()=>{ while(Cut.loading) await new Promise(r=>setTimeout(r,50)); };
 

@@ -21,7 +21,7 @@ const Export = (() => {
   async function keep(){                     // the film itself, with its files inside
     const blob=Cut.bundle();
     try{ if(!outside){ await hand(fileName('.json'),new Blob([JSON.stringify(Cut.film)])); return UI.say('Saved the film. Your own files are not inside it, so keep those too.'); }
-      const h=await place(fileName('.grains'),'Grains film','application/octet-stream','.grains'); if(h){ const w=await h.createWritable(); await blob.stream().pipeTo(w); } else await hand(fileName('.grains'),blob); UI.say(`Saved a copy of ${Cut.film.name}, ${mb(blob.size)}. Look in your downloads.`);
+      const h=await place(fileName('.grains'),'Film','application/octet-stream','.grains'); if(h){ const w=await h.createWritable(); await blob.stream().pipeTo(w); } else await hand(fileName('.grains'),blob); UI.say(`Saved a copy of ${Cut.film.name}, ${mb(blob.size)}. Look in your downloads.`);
     }catch(e){ if(e.name!=='AbortError'&&e.code!=='declined') UI.say('The film could not be saved there'); }
   }
 

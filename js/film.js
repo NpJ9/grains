@@ -1,5 +1,5 @@
 // The film: everything on the timeline, as plain data. Times are in beats, so clips stay on the grid.
-//   { name, bpm, bar, fps, ratio, p, m, a, react, smooth, loop:{on,a,b}, marks:[{id,at,name}], folded:[rows made thin], files:[{id,name,kind,dur,w,h,beat}],
+//   { name, bpm, bar, fps, ratio, p, m, a, react, smooth, loop:{on,a,b}, marks:[{id,at,name}], folded:[rows made thin], heights:{row: pixels}, files:[{id,name,kind,dur,w,h,beat}],
 //     tracks:[{id,name,on,solo,blend,p,m,a,fx, clips:[{id,name,start,len,lead,in,out,p,m,a,off,patch}]}],   first track is on top
 //     midi:[links to knobs and pads, see midi.js],
 //     sound:{on, clips:[{id,name,file,start,len,lead,gain,in,out}]}, fx, movers }
@@ -32,10 +32,11 @@ function cleanFilm(x){                      // accepts anything, returns a film 
     blend:clamp(Math.round(+t.blend||0),0,TRACK_BLENDS.length-1),...cleanParams(t,TRACK_PARAMS),fx:cleanFx(t.fx),
     clips:list(t.clips).map(c=>{ const patch=cleanPatch(c.patch); return {id:id(c.id),name:name(c.name,patch.name),...edges(c),lead:n(c.lead,0,1e5,0),...cleanParams(c.p?c:{p:{pace:c.pace}},CLIP_PARAMS),...(c.off?{off:true}:{}),patch}; })}));
   const marks=list(x?.marks).slice(0,300).map(q=>({id:id(q.id),at:n(q.at,0,1e5,0),name:name(q.name,'Marker')})).sort((a,b)=>a.at-b.at), folded=[...new Set((Array.isArray(x?.folded)?x.folded:[]).filter(q=>typeof q==='string'&&/^[\w/-]{3,120}$/.test(q)))].slice(0,400);
+  const heights=Object.fromEntries(Object.entries(x?.heights&&typeof x.heights==='object'?x.heights:{}).filter(([k,v])=>(k==='sound'||seen.has(k))&&isFinite(v)).slice(0,40).map(([k,v])=>[k,clamp(Math.round(v),40,240)]));
   return {
     v:1, name:name(x?.name,'Untitled film'), bpm:n(x?.bpm,30,300,90), bar:clamp(Math.round(+x?.bar||4),2,12), fps:RATES.includes(x?.fps)?x.fps:24,
     ratio:Object.hasOwn(RATIOS,x?.ratio)?x.ratio:'16:9', ...cleanParams(x?.p?x:{p:{light:x?.light}},FILM_PARAMS), react:n(x?.react,0,2,1), smooth:n(x?.smooth,0,1,.45),
-    loop:{on:!!x?.loop?.on,a:n(x?.loop?.a,0,1e5,0),b:n(x?.loop?.b,0,1e5,0)}, ...(marks.length?{marks}:{}), ...(folded.length?{folded}:{}), files,
+    loop:{on:!!x?.loop?.on,a:n(x?.loop?.a,0,1e5,0),b:n(x?.loop?.b,0,1e5,0)}, ...(marks.length?{marks}:{}), ...(folded.length?{folded}:{}), ...(Object.keys(heights).length?{heights}:{}), files,
     tracks:tracks.length?tracks:[2,1].map(i=>({id:id(),name:'Track '+i,on:true,blend:i>1?1:0,...cleanParams({},TRACK_PARAMS),fx:cleanFx([]),clips:[]})),
     sound:{on:x?.sound?.on!==false,clips:list(x?.sound?.clips).filter(c=>files.some(f=>f.id===c.file)).map(c=>({id:id(c.id),file:c.file,name:name(c.name,'Sound'),...edges(c),lead:n(c.lead,0,1e6,0),gain:n(c.gain,0,2,1),...(c.off?{off:true}:{})}))},
     fx:cleanFx(x?.fx), movers:cleanMovers(x?.movers), ...(x?.midi?.length?{midi:cleanLinks(x.midi)}:{}),

@@ -158,7 +158,7 @@ SPLASHES.forEach(s=>{ SCENES['splash_'+s.id]={own:1,splash:1,name:s.name,abc:['A
 
 const Splash = (() => {
   const $=id=>document.getElementById(id), KEY='grains.look', calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
-  let look={name:'Grains',logo:'swing',splash:'gather',skip:false}; try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s&&typeof s==='object') look={name:Logo.clean(s.name)||look.name,logo:LOGOS.some(q=>q.id===s.logo)?s.logo:look.logo,splash:SPLASHES.some(q=>q.id===s.splash)?s.splash:look.splash,skip:!!s.skip}; }catch{}
+  let look={name:NAMES[0].name,logo:'slices',splash:'oil',skip:false}; try{ const s=JSON.parse(localStorage.getItem(KEY)); if(s&&typeof s==='object') look={name:Logo.clean(s.name)||look.name,logo:LOGOS.some(q=>q.id===s.logo)?s.logo:look.logo,splash:SPLASHES.some(q=>q.id===s.splash)?s.splash:look.splash,skip:!!s.skip}; }catch{}
   const tight=matchMedia('(max-width:700px)');      // only room for the mark
   const keep=()=>{ try{ localStorage.setItem(KEY,JSON.stringify(look)); }catch{} };
   const logo=()=>Logo.find(look.logo,look.name), logos=()=>Logo.list(look.name);

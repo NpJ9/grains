@@ -1,10 +1,10 @@
 // The names to choose from and the logos to set them in. Any name works in any logo: the lettering is put together from js/letters.js when it is needed.
 // A logo has a mark, which also works as an icon, and the whole thing with its name, both as SVG. {i} is the ink, {a} and {b} are the two lights.
 const NAMES=[
-{name:'Grains',note:'The name it has now'},
+{name:'Heliochrome',note:'What the first colour photographs were called: sun colour'},
+{name:'Grains',note:'The first name it had'},
 {name:'Terrella',note:'The magnetised globe that made the first artificial aurora, in a glass tank around 1900'},
 {name:'Regolith',note:'The loose grains that cover the Moon'},
-{name:'Heliochrome',note:'What the first colour photographs were called: sun colour'},
 {name:'Perihelion',note:'The point of an orbit nearest the Sun'},
 {name:'Analemma',note:'The figure of eight the Sun draws in a year of noons'},
 {name:'Cosmorama',note:'A Victorian peepshow of faraway places'},
@@ -85,7 +85,7 @@ const Logo = (() => {
   const made=new Map(), get=(id,name)=>{ const key=id+' '+name; let l=made.get(key); if(!l){ if(made.size>200) made.clear(); const q=LOGOS.find(q=>q.id===id); made.set(key,l={...q,...lay(id,name)}); } return l; };
 
   const clean=s=>String(s||'').normalize('NFD').replace(/[^A-Za-z0-9 -]/g,'').replace(/\s+/g,' ').trim().slice(0,18);       // what the lettering can set
-  const list=name=>LOGOS.filter(l=>!l.only||l.only.test(name)), find=(id,name='Grains')=>get((list(name).find(l=>l.id===id)||LOGOS[0]).id,name);
+  const list=name=>LOGOS.filter(l=>!l.only||l.only.test(name)), find=(id,name=NAMES[0].name)=>get((list(name).find(l=>l.id===id)||LOGOS[0]).id,name);
   const svg=(l,what='mark',c=INK)=>{ const [w,h]=what==='mark'?[100,100]:[l.w,l.h]; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(w)} ${n(h)}" width="${n(w)}" height="${n(h)}" aria-hidden="true">${l[what].replace(/\{(\w)\}/g,(m,k)=>c[k])}</svg>`; };
   const node=(l,what)=>document.importNode(new DOMParser().parseFromString(svg(l,what),'image/svg+xml').documentElement,true);
   const image=async(l,what,c)=>{ const i=new Image(); i.src='data:image/svg+xml,'+encodeURIComponent(svg(l,what,c)); await i.decode(); return i; };

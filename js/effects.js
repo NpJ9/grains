@@ -53,12 +53,61 @@ warp:{name:'Liquid glass',params:[
 void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=v*as*3./uP[1];float t=uT*.2;
  vec2 d=vec2(fbm(p+t),fbm(p+9.-t))-.5;d+=.35*(vec2(fbm(p*2.5+d*3.-t),fbm(p*2.5+4.+d*3.))-.5);
  o=vec4(tx(v+d*uP[0]*.55/as),1);}`},
+polar:{name:'Little planet',params:[
+  S('amt','Wrap',0,1,1),S('size','Size',.2,3,1,{log:1}),S('n','Times round',1,6,2,{step:1}),S('turn','Turn',-180,180,0,DEG),S('out','Tunnel',0,1,0),S('speed','Spin',0,2,.2)],glsl:`
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*2.*as;float r=length(p)/uP[1],a=atan(p.x,p.y)/6.28318+uP[3]/360.+uT*.03;     // the bottom edge becomes the middle, or with Tunnel the far end
+ float y=mix(r*.72,1.-.32*log(1.+3./max(r,.02)),uP[4]);vec2 q=vec2(a*uP[2]*2.,y);float d=abs(fract(a*uP[2]+.5)-.5);vec2 u=mix(v,q,uP[0]);
+ vec3 c=tx(u);c*=mix(1.,mix(smoothstep(2.2,1.2,r),smoothstep(.05,.45,r),uP[4]),uP[0]);o=vec4(c,1);}`},
+reed:{name:'Reeded glass',params:[
+  S('n','Ribs',3,90,20,{log:1}),S('amt','Bend',0,1,.5),S('ang','Turn',-90,90,0,{fmt:v=>Math.round(v)+'\u00b0'}),S('soft','Frosting',0,1,.2),S('shade','Ridges',0,1,.35)],glsl:`
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*2.*as;mat2 R=rot(radians(uP[2]));vec2 q=R*p;float k=uP[0]*.5,x=fract(q.x*k)-.5;     // each rib is a thin upright lens
+ float n=x*2.,b=(n*.6+n*n*n*.9)*uP[1]*(.10+.9/k);vec3 c=vec3(0);float j=h2(gl_FragCoord.xy);
+ for(int i=0;i<6;i++){float f=(float(i)+j)/6.-.5;vec2 e=q+vec2(-b+f*uP[3]*.16,f*uP[3]*.05*sin(j*40.));c+=tx((e*R)/as*.5+.5);}c/=6.;
+ float w=fwidth(q.x*k)*1.5,ed=smoothstep(.5-w-.09,.5,abs(x));c*=1.-uP[4]*(.75*ed+.30*(x+.5));c+=uP[4]*(.10+lum(c))*.5*smoothstep(.10,.0,abs(x+.27));o=vec4(c,1);}`},
+ball:{name:'Glass ball',params:[
+  S('size','Size',.1,1.4,.62),S('amt','Bulge',-1,1,.6),S('x','Across',-1,1,0),S('y','Up',-1,1,0),S('out','Outside',0,1,.35),S('rim','Bright rim',0,1,.45)],glsl:`
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*2.*as,c0=vec2(uP[2]*as.x,uP[3]),d=p-c0;float R=uP[0],r=length(d)/R,w=2.5/uRes.y/R;vec3 bg=tx(v)*uP[4];
+ float z=sqrt(max(0.,1.-r*r)),k=uP[1]>0.?mix(1.,mix(1.,.30,z),uP[1]):mix(1.,1.+1.5*z,-uP[1]);vec2 u=(c0+d*k)/as*.5+.5,s=d*k*.012*r*r/as;     // looking through the thick of the glass
+ vec3 c=vec3(tx(u+s).r,tx(u).g,tx(u-s).b);c*=mix(1.,.30+.70*smoothstep(1.02,.62,r),.8);
+ vec2 l=normalize(vec2(-.5,.75));float e=smoothstep(.80,.985,r)*smoothstep(1.,.985,r);c+=uP[5]*(e*(.18+1.3*pow(max(dot(d/R/max(r,.01),l),0.),3.))+.5*e*pow(max(dot(d/R/max(r,.01),-l),0.),5.))*vec3(1.,.93,.86);
+ c+=uP[5]*.9*smoothstep(.17,.02,length((d/R-l*.60)*rot(.59)*vec2(.6,1.5)));bg*=1.-.55*smoothstep(1.35,1.,length((p-c0+vec2(0.,.05*R))/R));o=vec4(mix(c,bg,smoothstep(1.-w,1.+w,r)),1);}`},
+rings:{name:'Water rings',params:[
+  S('amt','Strength',0,1,.4),S('size','Spacing',.1,2,.45,{log:1}),S('x','Across',-1,1,0),S('y','Up',-1,1,0),S('fade','Dies away',0,1,.4),S('speed','Speed',0,3,1)],glsl:`
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*2.*as,d=p-vec2(uP[2]*as.x,uP[3]);float r=length(d),k=11./uP[1];d/=max(r,.001);
+ float f=exp(-r*uP[4]*2.6)*smoothstep(0.,.10,r),ph=r*k-uT*4.+.5*n1(r*3.),s=cos(ph)+.35*cos(ph*2.+.7);     // they run outwards from one point
+ vec2 b=d*s*f*uP[0]*.085*min(1.,uP[1]*2.);vec3 c=tx(v-b/as);float g=dot(d,normalize(vec2(-.4,.8)))*s*f;c*=1.+g*uP[0]*1.1;c+=uP[0]*.35*pow(max(g,0.),4.)*(lum(c)+.12);o=vec4(c,1);}`},
+cells:{name:'Stained glass',params:[
+  S('size','Size of the panes',.15,3,.8,{log:1}),S('amt','One colour a pane',0,1,.85),S('lead','Lead',0,1,.4),S('vary','Uneven glass',0,1,.4),S('glow','Glow',0,1,.35),S('speed','Drift',0,2,.25)],glsl:`
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*2.*as;float g=5./uP[0];vec2 q=p*g,b=floor(q),C=q,N=q;float m=9.;
+ for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 i=b+vec2(x,y),r=h22(i+7.),c=i+.5+.40*sin(uT*.5+6.2831*r);float d=length(c-q);if(d<m){m=d;C=c;N=i;}}
+ float e=9.;for(int y=-2;y<3;y++)for(int x=-2;x<3;x++){vec2 i=N+vec2(x,y);if(i==N)continue;vec2 c=i+.5+.40*sin(uT*.5+6.2831*h22(i+7.));e=min(e,dot(.5*(C+c)-q,normalize(c-C)));}     // how far to the nearest strip of lead
+ vec2 u=C/g/as*.5+.5,h=vec2(.35)/g/as*.5;vec3 f=(tx(u)*2.+tx(u+h)+tx(u-h)+tx(u+h*vec2(1,-1))+tx(u-h*vec2(1,-1)))/6.,c=mix(tx(v+(h22(N)-.5)*.02*uP[3]),f,uP[1]);
+ c*=1.+uP[3]*(.9*(h2(N+3.)-.5)+.5*(fbm(q*2.3+h2(N)*30.)-.5));c*=1.+uP[4]*1.4*smoothstep(.0,.5,e);float W=uP[2]*.13,w=fwidth(q.x)*1.2;float L=smoothstep(W+w,W-w,e)*step(.003,uP[2]);
+ c=mix(c,vec3(.010,.009,.010)+.07*max(0.,1.-e/max(W,.001))*lum(f),L);o=vec4(c,1);}`},
 slit:{name:'Stargate',params:[
   S('amt','Stretch',0,1,.7),S('ang','Turn',-180,180,0,DEG),S('pos','Slit',0,1,.5),S('gap','Dark between',0,1,.25),S('speed','Flow',0,2,.5),S('keep','Keep the picture',0,1,0)],glsl:`
 void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=rot(radians(uP[1]))*(v-.5)*2.*as;float y=abs(p.y)+.045,z=1./y,sd=p.y>0.?1.:-1.;     // one line of the picture, drawn out into two endless walls
  float a=uP[0],far=log(z);vec2 b=vec2(.5+p.x*mix(.5/as.x,z*.17,a),uP[2]+sd*mix(p.y*.5*sd,.10*far,a)+uT*.045*a);float j=h2(gl_FragCoord.xy+mod(uF,64.)*7.)-.5;vec3 c=vec3(0);float w=0.;
  for(int i=0;i<14;i++){float s=(float(i)+.5+j)/14.-.5,k=1.-abs(s);c+=tx(b+vec2(s*.012*a*z*.3,s*a*.10))*k;w+=k;}
  c*=(1./w)*mix(1.,smoothstep(0.,.02+uP[3]*.75,abs(p.y))*(1.+.9*exp(-abs(p.y)*3.)),a);o=vec4(max(c,tx(v)*uP[5]),1);}`},
+oil:{name:'Oil film',params:[
+  S('amt','Colour',0,1,.75),S('bands','Bands',0,1,.4),S('swirl','Swirl',0,1,.5),S('vein','Veins',0,1,.4),S('sheen','Sheen on the dark',0,1,.2),S('speed','Flow',0,2,.4)],glsl:`
+vec3 film_(float h){h=fract(h)*5.;vec3 a=vec3(1.,.42,.06),b=vec3(.95,.05,.30),c=vec3(.42,.06,.72),d=vec3(.05,.16,.72),e=vec3(.03,.58,.55);float f=smoothstep(.15,.85,fract(h));return h<1.?mix(a,b,f):h<2.?mix(b,c,f):h<3.?mix(c,d,f):h<4.?mix(d,e,f):mix(e,a,f);}     // amber, crimson, violet, blue, teal and round again as the film gets thicker
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*2.*as;float t=uT*.10;vec2 w=vec2(fbm(p*.9+t),fbm(p*.9+5.2-t))-.5;w=vec2(fbm(p*1.1+w*3.*uP[2]+t*.7),fbm(p*1.1+w*3.*uP[2]+8.3))-.5;
+ vec3 a=tx(v+w*uP[2]*.10/as);float L=lum(toFilm(a)),h=.35+(w.x*1.7+w.y*.9+length(p)*.10)*(.35+uP[1]*1.5)+L*(.25+uP[1]*1.0)+t*.6;vec3 f=film_(h);
+ float e=fract(h*1.5),vn=smoothstep(.10,.0,abs(e-.5)*2.),dk=smoothstep(.0,.16,abs(e-.62));vec3 c=mix(a,f*(L*2.0+lum(a)*.45),uP[0]);
+ c*=mix(1.,.30+.70*dk,uP[3]);c+=uP[3]*vn*vec3(1.,.90,.80)*(.05+L*.45);c+=uP[4]*uP[4]*f*.55*(1.-L)*mix(1.,.3+.7*dk,uP[3]);o=vec4(c,1);}`},
+relief:{name:'Raking light',params:[
+  S('amt','Depth',0,1,.6),S('ang','Light from',-180,180,135,DEG),S('size','Coarseness',.5,8,2,{log:1}),S('gloss','Shine',0,1,.35),S('col','Keep the colours',0,1,.6)],glsl:`
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.),e=vec2(uP[2]*uK)/uRes;float h[9];int n=0;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++)h[n++]=lum(toFilm(tx(v+vec2(x,y)*e)))*.6+lum(toFilm(tx(v+vec2(x,y)*e*2.6)))*.4;     // bright is high, dark is low, and the lamp is almost level with the ground
+ vec2 g=vec2(h[2]+2.*h[5]+h[8]-h[0]-2.*h[3]-h[6],h[6]+2.*h[7]+h[8]-h[0]-2.*h[1]-h[2]);float a=radians(uP[1]);vec3 N=normalize(vec3(-g*uP[0]*2.6,1.)),l=normalize(vec3(cos(a),sin(a),.55));
+ float d=max(dot(N,l),0.),s=pow(max(dot(reflect(-l,N),vec3(0,0,1)),0.),18.);vec3 c=tx(v),b=mix(vec3(1.,.93,.86)*h[4]*h[4]*.9,c,uP[4]);o=vec4(b*mix(1.,d*2.05,min(1.,uP[0]*1.6))+uP[3]*s*vec3(1.,.94,.85)*.75*(.12+h[4]),1);}`},
+paint:{name:'Oil paint',params:[
+  S('size','Brush',.3,4,1.3,{log:1}),S('amt','Thickness',0,1,.4),S('sat','Pigment',0,1,.35),S('turn','Direction',-90,90,30,{fmt:v=>Math.round(v)+'\u00b0'}),S('speed','Repainting',0,2,.5)],glsl:`
+void main(){vec2 px=1./uRes;float r=uP[0]*uK*2.1,T=floor(uT*6.);vec2 p=gl_FragCoord.xy/uK;float fl=radians(uP[3])+2.4*(fbm(p*.006+T*.013)-.5);mat2 R=rot(fl);vec3 best=vec3(0);float bv=1e9;
+ for(int k=0;k<4;k++){vec2 s=vec2(k&1,k>>1)*2.-1.;vec3 m=vec3(0),q=vec3(0);for(int y=0;y<4;y++)for(int x=0;x<4;x++){vec3 c=min(tx(v+(vec2(x,y)*s*vec2(1.9,.7)*R)*r*px),vec3(8.));m+=c;c=toFilm(c);q+=c*c;}     // of four corners, the calmest one is what the brush picked up
+  m/=16.;q/=16.;vec3 g=toFilm(m);float z=dot(abs(q-g*g),vec3(1.));if(z<bv){bv=z;best=m;}}
+ float L=lum(best);best=max(mix(vec3(L),best,1.+uP[2]*.9),0.);vec2 b=p/(uP[0]*2.6)+T*3.1,d=vec2(1,0)*R,w=vec2(0,.55)*R;float a=0.,a2=0.;for(int i=-5;i<6;i++){vec2 q=b+d*float(i)*1.2;a+=n2(q);a2+=n2(q+w);}a/=11.;a2/=11.;best*=1.+uP[1]*(5.5*(a-a2)+1.1*(a-.5));o=vec4(max(best,0.),1);}`},
 echo:{name:'Echo',history:1,params:[
   S('trail','Trail',0,1,.6),S('zoom','Drift in or out',-1,1,.15),S('twist','Twist',-1,1,0),S('hue','Colour drift',0,1,0)],glsl:`
 void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=(v-.5)*as;p=rot(uP[2]*.03)*p*(1.-uP[1]*.03);
@@ -151,6 +200,16 @@ hal:{name:'Halation',params:[
 void main(){vec3 c=tx(v),a=texture(uB,v).rgb,b=texture(uC,v).rgb;
  vec3 w=mix(vec3(1.),vec3(1.25,.34,.11),uP[2]);
  o=vec4(c+uP[0]*(a*mix(vec3(1),vec3(1.1,.62,.42),uP[2])*.42+(b*.35+lum(b)*.65)*w*.62),1);}`},
+rays:{name:'Light beams',params:[
+  S('amt','Strength',0,1,.55),S('len','Length',0,1,.6),S('x','Lamp across',-1.5,1.5,0),S('y','Lamp up',-1.5,1.5,.5),S('cut','Only the brightest',0,1,.3),S('dust','Smoke',0,1,.4)],glsl:`
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.),l=vec2(uP[2],uP[3])*.5+.5,d=(l-v)*mix(.15,.97,uP[1])/28.;float j=h2(gl_FragCoord.xy+mod(uF,61.)*3.7),k=1.;vec3 a=tx(v),c=vec3(0);vec2 u=v+d*j;     // every bright spot throws a shaft away from the lamp
+ for(int i=0;i<28;i++){vec3 q=min(tx(u),vec3(6.));c+=q*smoothstep(uP[4]*uP[4]*1.6,uP[4]*uP[4]*1.6+.45,lum(q)+.02)*k;k*=.955;u+=d;}
+ vec2 p=(v-l)*as;float s=.55+.9*fbm(vec2(atan(p.y,p.x)*5.,length(p)*.8-uT*.07))*fbm(p*2.2+vec2(uT*.05,0.))*2.2;c*=uP[0]*uP[0]*5./28.*mix(1.,s,uP[5]);o=vec4(a+c/(1.+.9*lum(c)),1);}`},
+spin:{name:'Spin and zoom',params:[
+  S('turn','Turn',-1,1,.35),S('zoom','Rush',-1,1,0),S('x','Across',-1,1,0),S('y','Up',-1,1,0),S('keep','Sharp picture',0,1,.15)],glsl:`
+void main(){vec2 as=vec2(uRes.x/uRes.y,1.),c0=vec2(uP[2]*as.x,uP[3]),p=(v-.5)*2.*as-c0;float j=h2(gl_FragCoord.xy+mod(uF,53.)*5.3);vec3 c=vec3(0);float a=uP[0]*abs(uP[0])*1.4,z=uP[1]*abs(uP[1])*.9,W=0.;     // the camera turned on its own axis while the shutter was open
+ for(int i=0;i<30;i++){float f=(float(i)+j)/30.,w=1.-.5*f;vec2 q=rot(a*(f-.5))*p*exp(-z*f);vec3 x=tx((q+c0)/as*.5+.5);c+=x*w*(1.+.8*smoothstep(.8,3.,lum(x)));W+=w;}
+ o=vec4(mix(c/W,tx(v),uP[4]),1);}`},
 flare:{name:'Lens flare',mips:1,params:[
   S('str','Streaks',0,1,.5),S('ang','Streak turn',-180,180,0,DEG),S('ghost','Ghosts',0,1,.4),S('cut','Highlights only',0,1,.45),pal0(),S('tint','Tint',0,1,.5)],glsl:`
 vec3 hi(vec2 u,float soft){vec3 c=textureLod(uTex,u,max(0.,soft+log2(uRes.y/810.))).rgb;vec2 e=smoothstep(vec2(0),vec2(.04),u)*smoothstep(vec2(1),vec2(.96),u);float l=lum(c),k=mix(.05,1.1,uP[3]);return min(c,vec3(6.))*smoothstep(k,k*2.2,l)*e.x*e.y;}
@@ -262,7 +321,7 @@ void main(){float as=uRes.x/uRes.y;vec2 p=(v-.5)*2.*vec2(as,1.);vec3 c=tx(v);
 };
 
 // What the little picture of each effect shows: one plain subject, with the effect turned up enough to read.
-const SAMPLE={multi:{n:5,x:.3,y:.12,turn:12,size:-.3,hue:.9},slit:{amt:1,gap:.2,pos:.45},drip:{len:.75,w:.35,cut:.1},glitch:{amt:.8,size:.6,slip:.8,smear:.6},raster:{n:.25,h:.6,w:.5,soft:.2},edge:{amt:1,w:.5,cut:.1,fill:0},cut:{tones:4,flat:.35,shade:1,tint:1,pal:7},print:{size:.55,split:.7,ink:.2},matte:{shape:0,size:.42},burn:{amt:.42,size:.6,glow:1,char:.8,lamp:.6},mirror:{seg:8,ang:20,off:.1},warp:{amt:.7,size:1.4},echo:{trail:.72,zoom:.9,hue:.6},swoosh:{len:.62,ang:-14,bend:.5,hand:.35,keep:.1,burn:1},flare:{str:1,ghost:1,cut:.1,tint:.8},gel:{pal:8,amt:1,own:.5,sky:1},disp:{amt:.8,rad:.3},focus:{amt:.75,edge:0,breath:0},hal:{glow:2.4,rad:.8,warm:1,knee:.1},rev:{amt:1,pt:.45,split:.7},leak:{amt:1},tv:{lines:.9,curve:.7,bleed:.9,track:.6},stock:{type:4,amt:1,fade:.3},dust:{dust:1,scr:1,hair:1},grain:{amt:.95,size:2.6,col:.5},proj:{weave:.6,flick:1},gate:{frame:.9,corner:.7,soft:.6,vig:.8}};
+const SAMPLE={oil:{amt:1,bands:.35,swirl:.6,vein:.6,sheen:.45},reed:{n:14,amt:.7,shade:.5},ball:{size:.62,amt:.8,out:.3,rim:.8},rings:{amt:.7,size:.5,fade:.2},cells:{size:1,amt:1,lead:.5},polar:{amt:1,size:.95,n:2},relief:{amt:.9,ang:135,size:2.4,gloss:.8,col:.5},paint:{size:3,amt:.8,sat:.7},rays:{amt:.95,len:.9,x:0,y:.2,cut:.15},spin:{turn:.55,zoom:.25,keep:.2},multi:{n:5,x:.3,y:.12,turn:12,size:-.3,hue:.9},slit:{amt:1,gap:.2,pos:.45},drip:{len:.75,w:.35,cut:.1},glitch:{amt:.8,size:.6,slip:.8,smear:.6},raster:{n:.25,h:.6,w:.5,soft:.2},edge:{amt:1,w:.5,cut:.1,fill:0},cut:{tones:4,flat:.35,shade:1,tint:1,pal:7},print:{size:.55,split:.7,ink:.2},matte:{shape:0,size:.42},burn:{amt:.42,size:.6,glow:1,char:.8,lamp:.6},mirror:{seg:8,ang:20,off:.1},warp:{amt:.7,size:1.4},echo:{trail:.72,zoom:.9,hue:.6},swoosh:{len:.62,ang:-14,bend:.5,hand:.35,keep:.1,burn:1},flare:{str:1,ghost:1,cut:.1,tint:.8},gel:{pal:8,amt:1,own:.5,sky:1},disp:{amt:.8,rad:.3},focus:{amt:.75,edge:0,breath:0},hal:{glow:2.4,rad:.8,warm:1,knee:.1},rev:{amt:1,pt:.45,split:.7},leak:{amt:1},tv:{lines:.9,curve:.7,bleed:.9,track:.6},stock:{type:4,amt:1,fade:.3},dust:{dust:1,scr:1,hair:1},grain:{amt:.95,size:2.6,col:.5},proj:{weave:.6,flick:1},gate:{frame:.9,corner:.7,soft:.6,vig:.8}};
 const FX_SAMPLE=id=>({layers:[{scene:'neon',seed:4,p:{a:0,b:.45,c:.6}}],fx:[{id,on:true,p:SAMPLE[id]||{}}]});
 
 const BLENDS = ['Screen','Add','Lighten','Multiply','Difference','Through highlights'];

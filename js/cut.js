@@ -135,19 +135,19 @@ const Cut = (() => {
   }
 
   // ---- clock
-  let prev=0, now_=null;
+  let prev=0, now_=null, until=null;            // until: where playing stops by itself, for playing just what is highlighted
   function sound(){ if(playing) Sound.play(film,T*bs()); }
   const now=()=>{ if(!playing) return T; const L=film.loop; return Math.min(Math.max(T,Sound.now()/bs()),L.on&&L.b-L.a>.1?L.b:filmEnd(film)); };       // the playhead between two frames
   // Playing starts from the cursor, or carries on from where it stopped if cont is set.
-  function play(v=!playing,cont){ if(busy||v===playing) return; if(v){ const from=cont?T:mark; if(from!==T){ T=from; now_=null; engine?.forget(); } if(T>=filmEnd(film)-1e-6) T=0; } if(!v){ Rec.stop(); HELD.clear(); } playing=v; if(v){ sound(); detail.fresh(); } else { Sound.stop(); sense(); } Timeline.state(); }
+  function play(v=!playing,cont,upto=null){ if(busy||v===playing) return; if(v){ const from=cont?T:mark; if(from!==T){ T=from; now_=null; engine?.forget(); } if(T>=filmEnd(film)-1e-6) T=0; } if(!v){ Rec.stop(); HELD.clear(); } playing=v; until=v?upto:null; if(v){ sound(); detail.fresh(); } else { Sound.stop(); sense(); } Timeline.state(); }
   // place moves the cursor; the picture follows unless it is playing or told to stay
   function place(beat,stay){ mark=Math.max(0,beat); if(playing||stay) Timeline.playhead(T,true); else seek(mark); }
-  function seek(beat){ if(Rec.on) Rec.wrap(now()); T=mark=Math.max(0,beat); now_=null; dirty=true; engine?.forget(); if(playing) sound(); Timeline.playhead(T); }
+  function seek(beat){ if(Rec.on) Rec.wrap(now()); T=mark=Math.max(0,beat); now_=null; until=null; dirty=true; engine?.forget(); if(playing) sound(); Timeline.playhead(T); }
   function tick(now){
     if(busy) return;
     if(playing){
       T=Sound.now()/bs(); const L=film.loop, end=filmEnd(film);
-      if(L.on&&L.b-L.a>.1&&T>=L.b){ Rec.wrap(L.b); T=L.a; engine.forget(); sound(); } else if(T>=end){ T=end; play(false); }
+      if(until!==null&&T>=until){ T=until; play(false); } else if(L.on&&L.b-L.a>.1&&T>=L.b){ Rec.wrap(L.b); T=L.a; engine.forget(); sound(); } else if(T>=end){ T=end; play(false); }
       if(Rec.on) Rec.tick(); if(frameOf(T)!==shown) Timeline.playhead(T);          // it moves with the film: any more often only costs time
     }
     const f=frameOf(T); if(playing?f===shown&&!dirty:!dirty){ if(!playing) thumbs(now); return; }
@@ -162,16 +162,28 @@ const Cut = (() => {
   // What the panel needs to show moving values for whatever is selected
   function ctx(){ const r=cur(); now_??=envFor(r.kind==='clip'?r.clip:null,r.track,T); return {patch:target(),src:now_.src,env:now_,phase:now_.phases}; }
 
-  // ---- small pictures for clips
-  const pics=new Map(); let thumbAt=0, taking=null;       // clip id -> {sig,url}
+  // ---- small pictures for clips: first one of each, for its main colour too, then three more moments of it, side by side like a strip of film.
+  // Clips that look the same share theirs.
+  const pics=new Map(), shots=new Map(), FRAMES=4; let thumbAt=0, taking=null;       // clip id, or how it looks -> {sig,url,tint,strip,more}
+  const forgetPics=()=>{ pics.clear(); shots.clear(); };
+  const loaded=async url=>{ const i=new Image(); i.src=url; await i.decode(); return i; };
+  const show=q=>{ for(const [id,p] of pics) if(p===q) Timeline.pic(id,q); };
+  async function tint(q){                    // the colour there is most of, counting strong colours more than grey
+    if(!q.url) return; const c=document.createElement('canvas'), x=c.getContext('2d',{willReadFrequently:true}); c.width=24; c.height=14; try{ x.drawImage(await loaded(q.url),0,0,24,14); }catch{ return; }
+    const d=x.getImageData(0,0,24,14).data, s=[0,0,0]; for(let i=0;i<d.length;i+=4){ const m=Math.max(d[i],d[i+1],d[i+2]), w=(m-Math.min(d[i],d[i+1],d[i+2])+4)*(m+8); for(let k=0;k<3;k++) s[k]+=d[i+k]*w; }
+    const top=Math.max(...s,1); q.tint=`rgb(${s.map(v=>Math.round(v/top*255)).join(' ')})`; show(q); }
+  async function join(q){ try{ const c=document.createElement('canvas'), x=c.getContext('2d'), all=await Promise.all([q.url,...q.more].map(loaded)); c.width=160*all.length; c.height=90; all.forEach((im,i)=>x.drawImage(im,i*160,0,160,90)); q.strip=c.toDataURL('image/jpeg',.82); show(q); }catch{} }
+  const moment=(patch,n)=>engine.still(patch,{t:7.3+n*2.6,frame:11+n*60,src:{},move:0,age:.8,react:0,phase:l=>l.seed+8+n*2.6*(l.p.speed??1)},160,90,0,true);
   function thumbs(now){
-    if(taking){ if(!taking.shot.ready()) return; const {id,sig,shot}=taking; taking=null; const url=shot.url(); pics.set(id,{sig,url}); return Timeline.pic(id,url); }
-    if(!stale||now<thumbAt) return; thumbAt=now+30; let wait=false;
-    for(const t of film.tracks) for(const c of t.clips){ const l=c.patch.layers[0];
-      const sig=JSON.stringify([c.patch.layers,c.patch.fx.filter(f=>f.on)]), had=pics.get(c.id); if(had?.sig===sig) continue;
-      let url=SCENES[l.scene].own?files.get(l.file)?.poster||'':'';
-      if(!SCENES[l.scene].own){ if(!engine.all(engine.keysFor(c.patch))){ wait=true; continue; } const shot=engine.still(c.patch,{t:7.3,frame:11,src:{},move:0,age:.8,react:0,phase:l=>l.seed+8},160,90,0,true); if(shot) taking={id:c.id,sig,shot}; return; }
-      pics.set(c.id,{sig,url}); Timeline.pic(c.id,url); return; }
+    if(taking){ if(!taking.shot.ready()) return; const {q,shot}=taking; taking=null; const url=shot.url(); if(!q.url){ q.url=url; tint(q); show(q); } else { q.more.push(url); if(q.more.length===FRAMES-1) join(q); } return; }
+    if(!stale||now<thumbAt) return; thumbAt=now+30; let wait=false; const all=film.tracks.flatMap(t=>t.clips);
+    for(const c of all){ const l=c.patch.layers[0], sig=JSON.stringify([c.patch.layers,c.patch.fx.filter(f=>f.on)]); if(pics.get(c.id)?.sig===sig) continue;
+      const old=shots.get(sig); if(old){ pics.set(c.id,old); Timeline.pic(c.id,old); continue; }
+      const q={sig,url:'',tint:'',strip:'',more:[]}, own=SCENES[l.scene].own; if(own){ q.url=files.get(l.file)?.poster||''; q.more=null; tint(q); }
+      else { if(!engine.all(engine.keysFor(c.patch))){ wait=true; continue; } const shot=moment(c.patch,0); if(!shot) return; taking={q,shot}; }
+      shots.set(sig,q); pics.set(c.id,q); Timeline.pic(c.id,q); return; }
+    for(const c of all){ const q=pics.get(c.id); if(!q?.more||q.more.length>=FRAMES-1) continue; if(!engine.all(engine.keysFor(c.patch))) continue; const shot=moment(c.patch,q.more.length+1); if(shot) taking={q,shot}; return; }
+    for(const [k,q] of shots) if(![...pics.values()].includes(q)) shots.delete(k);
     stale=wait;
   }
 
@@ -190,7 +202,7 @@ const Cut = (() => {
   const touch=()=>{ sense(); Timeline.curves(); };
   let stirred=0; const stir=()=>{ if(!playing) return touch(); sense(); const t=performance.now(); if(t-stirred>150){ stirred=t; Timeline.curves(); } };       // the same while playing, when drawing the lanes at every turn of a dial would hold up the film
   function view(f){ if(Rec.on){ f(); return Timeline.draw(); } if(pack()!==last) commit(); f(); last=pack(); keep(); Timeline.draw(); }        // changes how the film is laid out on the screen: kept with it, but nothing to undo
-  function back(s,to){ if(!s) return false; to.push(last); const f=film; film=cleanFilm(JSON.parse(s)); if(f.folded) film.folded=f.folded; else delete film.folded; last=pack(); if(f.bpm!==film.bpm){ T*=film.bpm/f.bpm; mark*=film.bpm/f.bpm; } HELD.clear(); sense(); keep(); if(playing) sound(); resize(); Timeline.draw(); UI.draw(); return true; }
+  function back(s,to){ if(!s) return false; to.push(last); const f=film; film=cleanFilm(JSON.parse(s)); for(const k of ['folded','heights']) if(f[k]) film[k]=f[k]; else delete film[k]; last=pack(); if(f.bpm!==film.bpm){ T*=film.bpm/f.bpm; mark*=film.bpm/f.bpm; } HELD.clear(); sense(); keep(); if(playing) sound(); resize(); Timeline.draw(); UI.draw(); return true; }
   const undo=()=>{ Rec.stop(); return back(past.pop(),ahead)||UI.say('Nothing to undo'); }, redo=()=>{ Rec.stop(); return back(ahead.pop(),past)||UI.say('Nothing to redo'); };
 
   // ---- curves drawn on the timeline
@@ -220,10 +232,14 @@ const Cut = (() => {
   }
   function remove(){ const r=cur(); if(r.kind==='film') return; if(r.kind==='clip') r.track.clips.splice(r.track.clips.indexOf(r.clip),1); else if(r.kind==='sound') film.sound.clips.splice(film.sound.clips.indexOf(r.clip),1); else { if(film.tracks.length<2) return UI.say('A film needs one track'); film.tracks.splice(film.tracks.indexOf(r.track),1); }
     const what=r.kind==='track'?r.track.name:r.clip.name; select(r.kind==='clip'?'track':'film',r.track?.id); if(r.kind==='track') Area.clear(); commit(); UI.draw(); UI.say(`Removed ${what}`); }
+  // With several clips highlighted, what is added goes to all of them, unless it was dropped somewhere else.
+  const group=where=>{ const l=Area.area?Area.clips():[]; return l.length>1&&(!where||where.clip&&l.includes(where.clip))?l:null; };
   function addFx(id,where){                  // switch an effect on for a clip, a track or the whole film
+    const G=group(where); if(G){ G.forEach(c=>c.patch.fx.find(f=>f.id===id).on=true); select('clip',G[0].id); commit(); UI.showFx(id); return UI.say(`${EFFECTS[id].name} added to ${G.length} clips`); }
     const r=where||cur(), list=r.kind==='clip'?r.clip.patch.fx:r.kind==='track'?r.track.fx:film.fx, f=list.find(f=>f.id===id); f.on=true;
     if(where) select(r.kind,r.clip?.id||r.track?.id); commit(); UI.showFx(id); UI.say(`${EFFECTS[id].name} added to ${r.kind==='clip'?r.clip.name:r.kind==='track'?r.track.name:'the whole film'}`); }
   function addRack(r,where){                 // a copy of a rack goes on the end of a clip's, a track's or the film's effects
+    const G=group(where); if(G){ G.slice(1).forEach(c=>c.patch.fx.push(cleanRack({...r,id:'',on:true}))); select('clip',G[0].id); UI.addRack(target().fx,r); return UI.say(`${r.name} added to ${G.length} clips`); }
     const q=where||cur(); if(where){ Area.clear(); select(q.kind,q.clip?.id||q.track?.id); } UI.addRack(target().fx,r); UI.say(`${r.name} added to ${q.kind==='clip'?q.clip.name:q.kind==='track'?q.track.name:'the whole film'}`); }
   const copyOf=c=>({...structuredClone(c),id:uid()});
   // Cut a clip in two at beat x. The first part stays as it is, the rest is a new clip, added to list if there is one.
@@ -269,14 +285,14 @@ const Cut = (() => {
   const load=f=>async(...a)=>{ loading++; try{ return await f(...a); }finally{ loading--; } };
   const addFiles=load(async(list,where)=>{
     let start=where?.start;
-    for(const file of list){ const kind=kindOf(file); if(!kind){ UI.say(`${file.name} is not a film, picture or sound Grains can open`); continue; }
+    for(const file of list){ const kind=kindOf(file); if(!kind){ UI.say(`${file.name} is not a film, picture or sound that can be opened here`); continue; }
       UI.say(`Opening ${file.name}`);
       const old=film.files.find(f=>f.name===file.name&&f.kind===kind&&(f.gone||files.get(f.id)?.blob.size===file.size)), info=old||{id:uid(),name:file.name.slice(0,120),kind,dur:0,w:0,h:0};
       if(kind==='sound'||where?.sound){ if(!Sound.has(info.id)&&!await hear(info,file)){ UI.say(`The sound in ${file.name} could not be opened`); continue; } if(kind==='sound') files.set(info.id,{blob:file,poster:Timeline.wavePic(info.id)}); if(!info.beat){ UI.say(`Finding the beat in ${file.name}`); await gauge(info); } }
       if(kind!=='sound'&&!files.has(info.id)&&!await look(info.id,info,file)){ UI.say(`${file.name} could not be opened. Try an MP4 made with H.264.`); continue; }
       const back_=info.gone; delete info.gone; if(!old) film.files.push(info);
       const kept=await Vault.put('files',info.id,file);
-      if(back_){ [...slots.keys()].forEach(freeSlot); pics.clear(); commit(); UI.draw(); UI.say(`Found ${file.name} again`); continue; }
+      if(back_){ [...slots.keys()].forEach(freeSlot); forgetPics(); commit(); UI.draw(); UI.say(`Found ${file.name} again`); continue; }
       const c=add({file:info.id},where?{...where,start}:{}); if(c&&start!==undefined) start=c.start+c.len;
       const t=(kind==='sound'||where?.sound)&&info.beat, tell=!t?'':!t.ok?'. It has no clear beat, so the tempo is as it was.':Math.abs(nearest(t.bpm)/film.bpm-1)>.001?`. It runs at ${bpmText(t.bpm)} beats a minute, the film at ${bpmText(film.bpm)}.`:` at ${bpmText(film.bpm)} beats a minute${t.ok<2?', though its tempo moves about':''}`; UI.say(kept?`Added ${file.name}${tell}`:`Added ${file.name}, but only until you close this page. There is no room to keep a copy.`); }
     UI.draw();
@@ -288,7 +304,7 @@ const Cut = (() => {
       const ok=blob&&(info.kind==='sound'?(files.set(info.id,{blob,poster:''}),true):files.has(info.id)||await look(info.id,info,blob))&&(!used.has(info.id)&&info.kind!=='sound'||await hear(info,blob));
       if(!ok){ info.gone=true; gone++; } }
     for(const info of film.files) if(info.kind==='sound'&&Sound.has(info.id)&&files.has(info.id)) files.get(info.id).poster=Timeline.wavePic(info.id);
-    pics.clear(); sense(); Timeline.draw(); UI.draw(); if(gone) UI.say(`${gone===1?'One file is':gone+' files are'} missing. Drop ${gone===1?'it':'them'} in again to bring ${gone===1?'it':'them'} back.`);
+    forgetPics(); sense(); Timeline.draw(); UI.draw(); if(gone) UI.say(`${gone===1?'One file is':gone+' files are'} missing. Drop ${gone===1?'it':'them'} in again to bring ${gone===1?'it':'them'} back.`);
   });
 
   // ---- a film as one file: a line of text, then the length of the description, the description, and the files
@@ -298,7 +314,7 @@ const Cut = (() => {
   async function unbundle(blob){
     let film_, inside, at; try{
       if(await blob.slice(0,1).text()==='{'){ film_=JSON.parse(await blob.text()); if(!Array.isArray(film_.tracks)) throw 0; return await swap(film_); }   // settings only, saved by the online copy
-      if(await blob.slice(0,MAGIC.length).text()!==MAGIC) throw 0; at=MAGIC.length; const n=new Uint32Array(await blob.slice(at,at+4).arrayBuffer())[0]; at+=4; ({film:film_,inside}=JSON.parse(await blob.slice(at,at+n).text())); at+=n; }catch{ return UI.say('That is not a Grains film'),''; }
+      if(await blob.slice(0,MAGIC.length).text()!==MAGIC) throw 0; at=MAGIC.length; const n=new Uint32Array(await blob.slice(at,at+4).arrayBuffer())[0]; at+=4; ({film:film_,inside}=JSON.parse(await blob.slice(at,at+n).text())); at+=n; }catch{ return UI.say('That is not a film made here'),''; }
     for(const f of Array.isArray(inside)?inside:[]){ if(!isId(f.id)) continue; const b=blob.slice(at,at+f.size,f.type); at+=f.size; if(!files.has(f.id)) await Vault.put('files',f.id,b); }
     const s=await swap(film_); UI.say(`Opened ${film.name}`); return s;
   }
