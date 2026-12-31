@@ -2,19 +2,19 @@
 const App = (() => {
   const $=id=>document.getElementById(id), KEY='grains.v1';
   const store={ get(){ try{ return JSON.parse(localStorage.getItem(KEY))||{}; }catch{ return {}; } }, put(o){ try{ localStorage.setItem(KEY,JSON.stringify(o)); return true; }catch{ return false; } } };
-  const DEF={pace:1,light:0,age:1,move:1,fps:24,detail:0,cycle:0,bpm:90,react:1,smooth:.45,sens:1};
+  const DEF={pace:1,light:0,age:1,move:1,fps:24,detail:0,cycle:0,bpm:90,react:1,smooth:.45,sens:1,ears:1};      // ears: whether anything follows the sound at all
   const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
   const src={}, phases=[0,.3,.6,0], layerPhase=new Map(), fxClock=new WeakMap();
   const A={ patch:null, set:{...DEF}, mine:[], racks:[], current:'reel:0', src, phases, paused:calm };
-  const env=A.env={t:20,frame:0,src,get move(){return A.set.move;},get age(){return A.set.age;},get react(){return Ear.on?A.set.react:0;},clock:f=>fxClock.has(f)?fxClock.get(f):env.t*(f.p.speed??1),phase:l=>layerPhase.get(l.id)??l.seed};
+  const env=A.env={t:20,frame:0,src,get move(){return A.set.move;},get age(){return A.set.age;},get deaf(){return !A.set.ears||!!A.patch?.deaf;},get react(){return Ear.on&&!env.deaf?A.set.react:0;},clock:f=>fxClock.has(f)?fxClock.get(f):env.t*(f.p.speed??1),phase:l=>layerPhase.get(l.id)??l.seed};
   // Live, a beat counter stands in for the timeline. Kicks and snares come from the music, or from the counter when nothing is playing.
-  let beat=0, since=0; A.moverClock=i=>({loop:phases[i]||0,local:since,bs:60/A.set.bpm,trig:k=>Ear.on?Ear.trig(k):gridTrig(k,beat,60/A.set.bpm)}); A.again=()=>{ since=0; dirty=true; };
-  for(let i=0;i<MOVER_MAX;i++) SOURCES['m'+(i+1)]={mover:i,name:()=>{ const m=(Cut.on?Cut.target():A.patch).movers[i]; return `${i+1} ${m.name||SHAPES[m.shape]}`; }};
+  let beat=0, since=0; A.moverClock=i=>({loop:phases[i]||0,local:since,bs:60/A.set.bpm,trig:k=>Ear.on&&!env.deaf?Ear.trig(k):gridTrig(k,beat,60/A.set.bpm)}); A.again=()=>{ since=0; dirty=true; };
+  for(let i=0;i<MOVER_MAX;i++) SOURCES['m'+(i+1)]={mover:i,name:()=>{ const m=(Cut.on?Cut.target():A.patch).movers[i]; if(m) return `${i+1} ${m.name||SHAPES[m.shape]}`; }};
 
   // ---- history and storage
   const past=[]; let lastSaved='', dirty=true;
-  const pack=p=>({name:p.name,note:p.note,layers:p.layers.map(({id,...l})=>l),fx:p.fx,movers:p.movers});
+  const pack=p=>({name:p.name,note:p.note,...isDeaf(p),layers:p.layers.map(({id,...l})=>l),fx:p.fx,movers:p.movers});
   const snap=()=>JSON.stringify([A.current,pack(A.patch)]);
   const persist=()=>store.put({set:A.set,mine:A.mine,racks:A.racks,current:A.current,patch:pack(A.patch)});
   // On the timeline these belong to the film, not the live reel.
@@ -66,7 +66,7 @@ const App = (() => {
 
   // ---- live music
   A.heard=t=>{ if(t) UI.say(t); $('music').textContent=Ear.on?'Listening':'Music'; UI.draw(); };
-  A.listen=async(kind,id)=>{ const no=await Ear.start(kind,id); A.heard(no||(Ear.on?`Listening to ${Ear.label}`:'')); };
+  A.listen=async(kind,id)=>{ A.set.ears=1; const no=await Ear.start(kind,id); A.heard(no||(Ear.on?`Listening to ${Ear.label}`:'')); };
   A.deaf=()=>{ Ear.stop(); A.heard('Stopped listening'); };
 
   // ---- tempo
@@ -124,11 +124,11 @@ const App = (() => {
       if(!A.set.detail&&detail.late(real*1000,gap)) A.resize();
       env.t+=dt*Math.min(1.5,.4+.6*A.set.pace); env.frame=(env.frame+1)%100000;
       beat+=dt*A.set.bpm/60; since+=dt; A.patch.movers.forEach((m,i)=>phases[i]=(phases[i]||0)+dt/(m.sync?m.beats*60/A.set.bpm:m.secs));
-      moversInto(src,A.patch.movers,A.moverClock); for(const k in SOURCES) if(SOURCES[k].get) src[k]=SOURCES[k].get();
+      moversInto(src,A.patch.movers,A.moverClock); for(const k in SOURCES) if(SOURCES[k].get) src[k]=env.deaf?0:SOURCES[k].get();
       Ear.tick(dt,A.set.smooth,A.set.sens); engine.listen(Ear.data);
       const push=1+env.react*(.9*(src.level||0)+.5*(src.hit||0));   // music hurries the film along
       for(const f of flatFx(A.patch.fx)){ const s=fxParams(f).find(s=>s.k==='speed'); if(s) fxClock.set(f,env.clock(f)+dt*live(f,s,src,env)); }
-      for(const l of A.patch.layers){ const s=LAYER_PARAMS.find(s=>s.k==='speed'); layerPhase.set(l.id,(layerPhase.get(l.id)??l.seed)+dt*live(l,s,src,env)*A.set.pace*push); }
+      for(const l of A.patch.layers){ const s=LAYER_PARAMS.find(s=>s.k==='speed'); layerPhase.set(l.id,(layerPhase.get(l.id)??l.seed)+dt*live(l,s,src,env)*A.set.pace*(l.deaf?1:push)); }
       if(A.set.cycle&&now-lastChange>A.set.cycle*60000){ lastChange=now; A.step(1); }
     }
     if(A.paused&&!dirty&&fade<=0){ doJob(now); return; }

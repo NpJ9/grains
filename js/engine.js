@@ -25,7 +25,7 @@ class Engine {
     this.float=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'));
     this.par=gl.getExtension('KHR_parallel_shader_compile');
     this.vao=gl.createVertexArray(); gl.bindVertexArray(this.vao);
-    this.progs={}; this.errors=[]; this.main=null; this.mini=null;
+    this.progs={}; this.errors=[]; this.main=null; this.mini=null; this.hum=null;
     const tex=gl.createTexture(); this.ear={tex}; gl.bindTexture(gl.TEXTURE_2D,tex); gl.texStorage2D(gl.TEXTURE_2D,1,gl.R8,Ear.W,Ear.H);
     for(const [k,v] of [['MIN_FILTER','LINEAR'],['MAG_FILTER','LINEAR'],['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE']]) gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl[v]);
   }
@@ -88,6 +88,12 @@ class Engine {
     Object.values(r).forEach(t=>t?.tex&&kill(t)); Object.values(r.hist).forEach(kill); }
   size(w,h){ if(this.main&&this.main.w===w&&this.main.h===h) return false; this.freeRig(this.main); this.last=null; this.main=this.rig(w,h); return true; }
   listen(data){ const gl=this.gl; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D,this.ear.tex); gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,Ear.W,Ear.H,gl.RED,gl.UNSIGNED_BYTE,data); }
+  // The slow made-up sound, for pictures that draw sound but are not to follow it.
+  calm(sec){
+    if(!this.hum){ const gl=this.gl, tex=gl.createTexture(); this.hum={tex,at:-1,data:new Uint8Array(Ear.W*Ear.H)}; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D,tex); gl.texStorage2D(gl.TEXTURE_2D,1,gl.R8,Ear.W,Ear.H); for(const [k,v] of [['MIN_FILTER','LINEAR'],['MAG_FILTER','LINEAR'],['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE']]) gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl[v]); }
+    if(this.hum.at!==sec){ this.hum.at=sec; Ear.hum(this.hum.data,sec); const gl=this.gl; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D,this.hum.tex); gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,Ear.W,Ear.H,gl.RED,gl.UNSIGNED_BYTE,this.hum.data); }
+    return this.hum;
+  }
   // ---- drawing
   draw(key,dst,texs,un){
     const gl=this.gl, r=this.progs[key];
@@ -116,7 +122,7 @@ class Engine {
       if(!running(l,env)||!this.ready('s:'+l.scene)) continue;
       const own=SCENES[l.scene].own?env.media?.(l):null; if(SCENES[l.scene].own&&!own) continue;
       const v={}; for(const s of layerSpecs(l)) v[s.k]=live(l,s,env.src,env);
-      this.draw('s:'+l.scene,rig.layer,[,,,this.ear,own],{uMA:own?own.w/own.h:1,uT:env.phase(l),uK:K,A:v.a,B:v.b,C:v.c,uMir:[v.mir,v.seg,v.mang,v.moff],uXf:[v.x,v.y,v.size,v.turn],uCol:[v.level,v.hue,v.sat],...(v.pal===undefined?{}:{uPal:PALETTES[v.pal].flat})});
+      this.draw('s:'+l.scene,rig.layer,[,,,env.deaf||l.deaf?this.calm(env.sec??env.t):this.ear,own],{uMA:own?own.w/own.h:1,uT:env.phase(l),uK:K,A:v.a,B:v.b,C:v.c,uMir:[v.mir,v.seg,v.mang,v.moff],uXf:[v.x,v.y,v.size,v.turn],uCol:[v.level,v.hue,v.sat],...(v.pal===undefined?{}:{uPal:PALETTES[v.pal].flat})});
       this.draw('p:blend',alt,[cur,rig.layer],{uP:[first?1:l.blend]}); swap(); first=false;
     }
     return cur;

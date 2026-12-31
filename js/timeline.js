@@ -313,8 +313,8 @@ const Timeline = (() => {
       el('div',{class:'acts',style:'margin:8px 0 4px'},[['save-film',Files.real?'Save':'Save a copy',()=>Files.save()],...(Files.real?[['save-as','Save as',()=>Files.save(true)]]:[]),['load-film','Open',()=>Files.open()],['new-film','New film',()=>Files.fresh()]].map(([id,t,go])=>el('button',{class:'btn',id,onclick:go},t))),
       hint(!Files.real?'Kept in this browser as you work. Save a copy to be safe, or to move it.':Files.file?`Saved as ${Files.file.name}, with your videos and songs inside it.`:'Kept as you work. Save it as a file to be safe, or to move it to another computer.'),
       pickOne('Shape','ratio',Object.keys(RATIOS).map(k=>[k,k])),pickOne('Frames a second','fps',RATES.map(v=>[v,String(v)])),pickOne('Beats in a bar','bar',[3,4,5,6,7].map(v=>[v,String(v)])),
-      el('h2',{},'Following the song'),plainSet(S('react','Reaction',0,2,1),f,'f-react'),plainSet(S('smooth','Smoothness',0,1,.45),f,'f-smooth'),
-      hint(Sound.heard(f)?'To choose what follows what, press the wave beside any dial and pick Loudness, Bass, Mids, Highs or Hits.':'Drop a song on the Sound row and every clip starts to follow it.'),
+      el('h2',{},'Following the song'),el('div',{class:'pick'},el('span',{},'Follow the song'),chips('Follow the song',[[1,'On'],[0,'Off']],f.deaf?0:1,v=>{ if(v) delete f.deaf; else f.deaf=true; Cut.commit(); UI.draw(); },'f-ears')),plainSet(S('react','Reaction',0,2,1),f,'f-react'),plainSet(S('smooth','Smoothness',0,1,.45),f,'f-smooth'),
+      hint(Sound.heard(f)?'To choose what follows what, press the wave beside any dial and pick Loudness, Bass, Mids, Highs or Hits, or Nothing to keep it still. A clip or track can be switched off by itself: choose it and press Follows the sound at the left of the strip.':'Drop a song on the Sound row and every clip starts to follow it.'),
       el('h2',{},'While editing'),UI.choice('Detail','detail',[[0,'Auto'],[540,'Low'],[810,'Medium'],[1080,'High']]),hint('This changes only what you see here. Exports are always full size.'),
       el('button',{class:'btn',id:'film-keys',style:'margin-top:20px',onclick:()=>Learn.open('keys')},'See all the keys')];
   };

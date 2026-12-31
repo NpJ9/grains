@@ -4,7 +4,7 @@ const Devices = (() => {
   const $=id=>document.getElementById(id), {el,svg,frac,unfrac,show}=UI.kit, cx=()=>UI.cx();
   const store=(k,v)=>{ try{ if(v===undefined) return JSON.parse(localStorage.getItem('grains.'+k)); localStorage.setItem('grains.'+k,JSON.stringify(v)); }catch{} return null; };
   const folded=new Set(store('folded')||[]), kept=new WeakSet();     // folded: devices made narrow. kept: switched off for a moment, still in the chain
-  const opened=new Set(), dozing=new Set(), isNarrow=k=>folded.has(k)||dozing.has(k)&&!opened.has(k);      // dozing: the first movers while nobody uses them, which stay narrow until they are opened
+  const opened=new Set(), dozing=new Set(), isNarrow=k=>folded.has(k)||dozing.has(k)&&!opened.has(k);      // dozing: the usual movers while nobody uses them, which stay narrow until they are opened
   const narrowTo=(k,v)=>{ if(v){ folded.add(k); opened.delete(k); } else { folded.delete(k); opened.add(k); } };
   // Every mover has a colour of its own, which its dials wear too. The music is plain.
   const HUES=['#ff8d92','#f0b65e','#5fcbb6','#ab8fff','#7db4ff','#e583cf','#b6d36c','#ff9f6e','#70d2e6','#cfa3ff','#f2da7e','#8fe0a2'], hueOf=q=>{ const n=/^m(\d+)$/.exec(q||'')?.[1]; return n?HUES[(n-1)%HUES.length]:'#d8d0c8'; };
@@ -55,23 +55,28 @@ const Devices = (() => {
   const sources=()=>Object.entries(SOURCES).filter(([k,v])=>v.mover===undefined||cx().patch.movers[v.mover]).map(([k,v])=>[k,v.name()]);
   // Let q move this control. A drawn shape needs room above the dial, so the dial makes way: the top of the shape is where it was.
   function connect(o,s,q){
-    const had=o.m[s.k]; if(s===SWITCH){ o.m.on={s:q,d:had?.d<0?-1:1}; o.on=true; return; } const d=had?.d??(whole(s)?1:oneWay(q)?.4:.25);
+    const had=o.m[s.k]?.s===STILL?null:o.m[s.k]; if(s===SWITCH){ o.m.on={s:q,d:had?.d<0?-1:1}; o.on=true; return; } const d=had?.d??(whole(s)?1:oneWay(q)?.4:.25);
     if(!had&&moverOf(q)&&!(Cut.on&&o.a?.[s.k])){ const f=frac(s,o.p[s.k]), to=v=>{ v=unfrac(s,v); o.p[s.k]=s.step?Math.round(v):v; }; if(oneWay(q)){ if(f+d>1.001) to(1-d); } else if(whole(s)) to(.5); }
     o.m[s.k]={s:q,d}; }
   // The part of the little window that is the same for dials and switches: what is there to choose from, and new movers.
-  const chooser=(o,s,id)=>[UI.kit.chips('Moved by',[['','Nothing'],...sources()],o.m[s.k]?.s||'',v=>{ if(v) connect(o,s,v); else delete o.m[s.k]; change(); },id+'-src'),
+  // Some controls answer the sound without being asked. For those, Nothing has to be said out loud.
+  const byItself=(o,s)=>s!==SWITCH&&!!earOf(o,s.k), letBe=(o,s)=>{ if(byItself(o,s)) o.m[s.k]={s:STILL,d:0}; else delete o.m[s.k]; };
+  const chooser=(o,s,id)=>[UI.kit.chips('Moved by',[...(byItself(o,s)?[['','The sound, a little'],[STILL,'Nothing']]:[['','Nothing']]),...sources()],o.m[s.k]?.s||'',v=>{ if(v===STILL) letBe(o,s); else if(v) connect(o,s,v); else delete o.m[s.k]; change(); },id+'-src'),whyStill(o,s),
     cx().patch.movers.length<MOVER_MAX||freeMover()>=0?el('select',{id:id+'-new','aria-label':'A new mover for this',onchange:e=>{ const p=MOVER_PRESETS[e.target.value]; if(!p) return; const i=putMover(p.m); if(i<0) return; connect(o,s,'m'+(i+1)); change(); }},el('option',{value:''},'Add a new mover'),MOVER_GROUPS.map(([g,n])=>el('optgroup',{label:n},MOVER_PRESETS.map((p,i)=>p.group===g?el('option',{value:i},p.name):null)))):null];
+
+  // Linked to the sound, but nothing moves? This says why.
+  function whyStill(o,s){ const l=o.m[s.k]; if(l?isEar(l.s):byItself(o,s)){ const t=o.deaf||cx().env.deaf?'This does not follow the sound now, because that is switched off.':Cut.on?Sound.heard(Cut.film)?'':'Waiting for a song. Drop one on the Sound row.':Ear.on?'':'Waiting for sound. Open Music and choose where it comes from.'; if(t) return el('p',{class:'why'},t); } return null; }
 
   // A control of a picture, effect, rack, track or film: it can also be moved by a mover or the music, or drawn on the timeline.
   function control(o,s,uid,help,moved){
     const id=`${uid}-${s.k}`, drawn=()=>Cut.on?o.a?.[s.k]:null, when=()=>{ const r=Cut.cur(), c=r.kind==='clip'?r.clip:null, x=cx().env.when; return c?clamp(x,c.lead,c.lead+c.len):x; };
-    const get=()=>(HELD.size?heldAt(o,s.k,when()):undefined)??(drawn()?curve(drawn(),when(),s):o.p[s.k]), set=v=>{ if(Cut.on) Cut.turn(o,s,v); else o.p[s.k]=v; }, link=()=>o.m[s.k];
-    const items=()=>[...(Cut.on?[[drawn()?'Show its automation':'Automate this',()=>Lanes.automate(o,s.k)],...(drawn()?[['Clear its automation',()=>{ Cut.dropCurve(o,s.k); UI.draw(); }]]:[])]:[]),...(s.opts?[]:[['Let something move it',()=>open()]]),['Back to the usual setting',()=>{ if(!drawn()) o.p[s.k]=s.def; change(); },!!drawn()],...(link()?[['Stop it moving',()=>{ delete o.m[s.k]; popped=null; change(); }]]:[]),...Midi.items(o,s.k)];
+    const get=()=>(HELD.size?heldAt(o,s.k,when()):undefined)??(drawn()?curve(drawn(),when(),s):o.p[s.k]), set=v=>{ if(Cut.on) Cut.turn(o,s,v); else o.p[s.k]=v; }, link=()=>o.m[s.k]?.s===STILL?null:o.m[s.k];
+    const items=()=>[...(Cut.on?[[drawn()?'Show its automation':'Automate this',()=>Lanes.automate(o,s.k)],...(drawn()?[['Clear its automation',()=>{ Cut.dropCurve(o,s.k); UI.draw(); }]]:[])]:[]),...(s.opts?[]:[['Let something move it',()=>open()]]),['Back to the usual setting',()=>{ if(!drawn()) o.p[s.k]=s.def; change(); },!!drawn()],...(link()||byItself(o,s)&&!o.m[s.k]?[['Stop it moving',()=>{ letBe(o,s); popped=null; change(); }]]:[]),...(o.m[s.k]&&!link()?[['Let the sound move it again',()=>{ delete o.m[s.k]; popped=null; change(); }]]:[]),...Midi.items(o,s.k)];
     if(s.opts){ const go=v=>{ set(v); change(); }, c=Midi.tag(s.swatch?palette(id,s,go,help,get):choice(id,s.label,s.opts.map((t,i)=>[i,t]).slice(s.from||0),get(),go,help,get),o,s.k); if(Cut.on) ticks.push([c,c.tell]); c.addEventListener('contextmenu',e=>{ e.preventDefault(); e.stopPropagation(); UI.menu(e.clientX,e.clientY,items()); }); if(drawn()) c.classList.add('auto'); return c; }
 
     const auto=()=>!link()&&cx().env.react>0&&typeof earLink==='function'&&earLink(o,s.k);
     const mark=()=>{ const l=link(), a=!l&&auto(); if(!l?.d&&!a) return null; const {src,env}=cx(), f=frac(s,get()), h=l?Math.abs(l.d)*env.move*.5:0, one=l&&oneWay(l.s), now=clamp(frac(s,live(o,s.age?{...s,age:0}:s,src,env)),0,1); return one?[clamp(l.d<0?f-2*h:f,0,1),clamp(l.d<0?f:f+2*h,0,1),now]:[clamp(f-h,0,1),clamp(f+h,0,1),now]; };
-    const open=()=>{ if(!link()&&!Cut.on&&!whole(s)){ o.m[s.k]={s:'m1',d:.25}; App.commit(); } popped=id; UI.draw(); };
+    const open=()=>{ if(!o.m[s.k]&&!Cut.on&&!whole(s)&&!auto()){ const M=cx().patch.movers; if(!M.length) M.push(cleanMover(MOVERS[0],MOVERS[0])); o.m[s.k]={s:'m1',d:.25}; App.commit(); } popped=id; UI.draw(); };
     const k=dial(id,s,get,set,{at:[o,s.k],help,mark,moved,menu:items,press:()=>{ if(Cut.on) Lanes.touched(o,s.k); },cls:(link()||auto()?' moved':'')+(drawn()?' auto':''),
       link:el('button',{class:'link'+(link()||drawn()?' on':''),id:id+'-link','aria-expanded':'false','aria-label':`Movement for ${s.label}`,'data-i':'link',onclick:()=>{ if(popped===id){ popped=null; UI.draw(); } else open(); }},svg(20,'M1 8C4 -1 7 -1 10 8S16 17 19 8'))});
     if(link()||auto()) k.style.setProperty('--m',hueOf(link()?.s)); if(Cut.on||link()||auto()) ticks.push([k,()=>k.tell()]); k.take=q=>{ connect(o,s,q); change(); };
@@ -105,6 +110,8 @@ const Devices = (() => {
   function closePop(back){ const id=popped; if(!id) return; popped=null; pop?.remove(); pop=null; const b=$(id+'-link'); b?.setAttribute('aria-expanded','false'); if(back) b?.focus({preventScroll:true}); }
 
   // ---- the box every device sits in
+  // Following the sound, switched off or on for one picture, effect or rack.
+  const MUTE='M2 6v4h2.5L8 13V3L4.5 6zM10.5 6l4 4M14.5 6l-4 4', hush=(o,v)=>{ for(const q of [o,...(o.fx||[])]) if(v) q.deaf=true; else delete q.deaf; change(); }, hushItem=o=>[o.deaf?'Follow the sound again':'Do not follow the sound',()=>hush(o,!o.deaf)];
   const DOTS='M3 8h.01M8 8h.01M13 8h.01', FOLD='M10.5 3.5L6 8l4.5 4.5';
   function device(d){                        // {uid,name,color,help,on,toggle,body,items,move:{list,o},cls}
     const key=d.uid, narrow=isNarrow(key), fold=v=>{ narrowTo(key,v??!isNarrow(key)); store('folded',[...folded]); UI.draw(); };
@@ -113,7 +120,7 @@ const Devices = (() => {
       onkeydown:e=>{ const k=e.key; if((k==='Delete'||k==='Backspace')&&d.remove){ e.preventDefault(); e.stopPropagation(); d.remove(); } else if(e.ctrlKey&&(k==='ArrowLeft'||k==='ArrowRight')&&d.shift){ e.preventDefault(); e.stopPropagation(); d.shift(k==='ArrowLeft'?-1:1); $(key+'-open')?.focus(); } }},d.name);
     const head=el('header',{draggable:d.move?'true':undefined,ondblclick:e=>{ if(!e.target.closest('.sw,.tool')&&!narrow&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey) fold(true); },oncontextmenu:e=>{ e.preventDefault(); menu(e.clientX,e.clientY); }},
       d.toggle?el('button',{class:'sw',id:key+'-on',role:'switch','aria-checked':String(d.on),'aria-label':d.name,'data-i':'power',onclick:e=>e.altKey&&d.gate&&!d.move?.o.scene?flipAll(!d.on):d.toggle(),oncontextmenu:e=>{ if(!d.gate) return; e.preventDefault(); e.stopPropagation(); UI.menu(e.clientX,e.clientY,[...gateItems(d.gate),...Midi.items(d.gate,'on')]); }}):null,name,
-      narrow?d.extra:[d.extra,d.page?el('button',{class:'tool',id:key+'-learn','aria-label':'Learn about '+d.name,title:'Learn about this',onclick:()=>Learn.open(d.page)},'?'):null,el('button',{class:'tool',id:key+'-fold','aria-label':'Fold '+d.name,'data-i':'fold',onclick:()=>fold(true)},svg(16,FOLD)),el('button',{class:'tool',id:key+'-more','aria-label':'More for '+d.name,title:'Move, reset, remove',onclick:e=>{ const r=e.currentTarget.getBoundingClientRect(); menu(r.left,r.bottom+4); }},svg(16,DOTS))]);
+      d.hush?.deaf?el('button',{class:'tool hush',id:key+'-hush','aria-label':d.name+' does not follow the sound. Let it follow again','data-i':'hush',onclick:()=>hush(d.hush,false)},svg(16,MUTE)):null,narrow?d.extra:[d.extra,d.page?el('button',{class:'tool',id:key+'-learn','aria-label':'Learn about '+d.name,title:'Learn about this',onclick:()=>Learn.open(d.page)},'?'):null,el('button',{class:'tool',id:key+'-fold','aria-label':'Fold '+d.name,'data-i':'fold',onclick:()=>fold(true)},svg(16,FOLD)),el('button',{class:'tool',id:key+'-more','aria-label':'More for '+d.name,title:'Move, reset, remove',onclick:e=>{ const r=e.currentTarget.getBoundingClientRect(); menu(r.left,r.bottom+4); }},svg(16,DOTS))]);
     const box=el('section',{class:'dev'+(d.on===false?' off':'')+(narrow?' narrow':'')+(d.cls?' '+d.cls:'')+(picked.has(key)?' picked':''),id:'D-'+key,'aria-label':d.name,style:`--c:${d.color||'#8c8280'}`},head,narrow?null:el('div',{class:'in'},d.body())); box.d=d;
     if(d.gate) Midi.tag(head.firstChild,d.gate,'on');
     if(d.move){ box.move=d.move; head.addEventListener('dragstart',e=>{ moving=d.move; e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',d.name); e.stopPropagation(); }); head.addEventListener('dragend',()=>{ moving=null; drop(null); }); }
@@ -132,8 +139,8 @@ const Devices = (() => {
   function effect(f,uid,list,inside){
     const E=EFFECTS[f.id], specs=E.params, flip=flips(f), pic=face(f,specs,FACES[f.id]), dials=specs.filter(s=>!s.opts), picks=specs.filter(s=>s.opts);
     const gone=()=>{ if(inside) list.splice(list.indexOf(f),1); else{ f.on=false; kept.delete(f); delete f.a; } change(); }, shift=step(list,f,inside), first=()=>chainOf(list,inside)[0]===f, last=()=>chainOf(list,inside).at(-1)===f;
-    const box=device({uid,name:E.name,color:Help.color(f.id),help:'fx.'+f.id,page:'fx.'+f.id,on:f.on,toggle:flip,gate:f,move:{list,o:f},shift,remove:gone,
-      items:()=>[...gateItems(f),...wetItems(f,MIX),['Move left',()=>shift(-1),first(),'Ctrl Left'],['Move right',()=>shift(1),last(),'Ctrl Right'],['Back to the usual settings',()=>{ [...specs,MIX].forEach(s=>f.p[s.k]=s.def); f.m={}; change(); }],['Remove',gone,false,'Delete']],
+    const box=device({uid,name:E.name,color:Help.color(f.id),help:'fx.'+f.id,page:'fx.'+f.id,on:f.on,toggle:flip,gate:f,hush:f,move:{list,o:f},shift,remove:gone,
+      items:()=>[...gateItems(f),...wetItems(f,MIX),hushItem(f),['Move left',()=>shift(-1),first(),'Ctrl Left'],['Move right',()=>shift(1),last(),'Ctrl Right'],['Back to the usual settings',()=>{ [...specs,MIX].forEach(s=>f.p[s.k]=s.def); f.m={}; delete f.deaf; change(); }],['Remove',gone,false,'Delete']],
       body:()=>[el('div',{class:'left'},pic,picks.map(s=>control(f,s,uid,`fx.${f.id}.${s.k}`))),grid(dials.map(s=>control(f,s,uid,`fx.${f.id}.${s.k}`,pic.go))),el('div',{class:'group wet'},grid(control(f,MIX,uid,'mix'),gate(f,uid,E.name,flip)))]});
     if(needsTick(f,specs)) ticks.push([box,pic.go]); return box;
   }
@@ -142,8 +149,8 @@ const Devices = (() => {
   function rack(f,F){
     const uid='F-'+f.id, flip=flips(f), left=Object.keys(EFFECTS).filter(id=>!f.fx.some(q=>q.id===id)), shift=step(F,f), gone=()=>{ F.splice(F.indexOf(f),1); change(); };
     const name=el('input',{class:'field',id:uid+'-name',type:'text',maxlength:60,'aria-label':'Name of this rack',value:f.name,onchange:e=>{ f.name=e.target.value.trim()||f.name; change(); }});
-    return device({uid,name:f.name,color:'#a9c8ff',help:'rack',cls:'rack',on:f.on,toggle:flip,gate:f,move:{list:F,o:f},shift,remove:gone,
-      items:()=>[...gateItems(f),...wetItems(f,RACK_PARAMS[0]),['Save this rack',()=>{ App.commit(); App.saveRack(f); }],['Take it apart',()=>ungroup(f),false,'Ctrl Shift G'],['Move left',()=>shift(-1),chainOf(F)[0]===f,'Ctrl Left'],['Move right',()=>shift(1),chainOf(F).at(-1)===f,'Ctrl Right'],['Remove',gone,false,'Delete']],
+    return device({uid,name:f.name,color:'#a9c8ff',help:'rack',cls:'rack',on:f.on,toggle:flip,gate:f,hush:f,move:{list:F,o:f},shift,remove:gone,
+      items:()=>[...gateItems(f),...wetItems(f,RACK_PARAMS[0]),hushItem(f),['Save this rack',()=>{ App.commit(); App.saveRack(f); }],['Take it apart',()=>ungroup(f),false,'Ctrl Shift G'],['Move left',()=>shift(-1),chainOf(F)[0]===f,'Ctrl Left'],['Move right',()=>shift(1),chainOf(F).at(-1)===f,'Ctrl Right'],['Remove',gone,false,'Delete']],
       body:()=>[el('div',{class:'left'},el('form',{class:'naming',onsubmit:e=>{ e.preventDefault(); f.name=name.value.trim()||f.name; App.commit(); App.saveRack(f); }},name,el('button',{class:'btn',id:uid+'-save'},'Save rack')),
           el('div',{class:'choice'},el('select',{id:uid+'-add','aria-label':'Add an effect to this rack',onchange:e=>{ const id=e.target.value; if(!id) return; f.fx.push(oneFx({id,on:true})); reveal(uid+'-'+id); change(); }},el('option',{value:''},'Add an effect'),left.map(id=>el('option',{value:id},EFFECTS[id].name))))),
         grid(control(f,RACK_PARAMS[0],uid,'rack.amt'),gate(f,uid,f.name,flip)),el('div',{class:'inside'},f.fx.map(q=>effect(q,uid+'-'+q.id,f.fx,true)))]});
@@ -155,8 +162,8 @@ const Devices = (() => {
   function picture(l,i,P){
     const uid='L'+i, list=P.layers, sp=Object.fromEntries(layerSpecs(l).map(s=>[s.k,s])), c=(k,h)=>control(l,sp[k],uid,h||'layer.'+k), flip=flips(l), gone=()=>{ if(list.length>1){ list.splice(list.indexOf(l),1); change(); } }, mir=l.p.mir, shift=d=>{ const j=i+d; if(j<0||j>=list.length) return; list.splice(i,1); list.splice(j,0,l); change(); $(`L${j}-open`)?.focus({preventScroll:true}); };
     const swapTo=()=>{ UI.browse('pictures',{replace:l}); };
-    return device({uid,name:nameOf(l),color:'#f4f0ea',help:'scene.'+l.scene,page:SCENES[l.scene].own?null:'scene.'+l.scene,on:l.on,cls:'pict',toggle:flip,gate:l,move:{list,o:l},shift,remove:gone,
-      items:()=>[...gateItems(l),['Change picture',swapTo],['Move left',()=>shift(-1),i===0,'Ctrl Left'],['Move right',()=>shift(1),i===list.length-1,'Ctrl Right'],['Duplicate',()=>{ const {id,...q}=structuredClone(l); list.splice(i+1,0,cleanLayer(q)); change(); },list.length>=4],['Back to the usual settings',()=>{ layerSpecs(l).forEach(s=>l.p[s.k]=s.def); l.m={}; change(); }],['Remove',gone,list.length<2,'Delete']],
+    return device({uid,name:nameOf(l),color:'#f4f0ea',help:'scene.'+l.scene,page:SCENES[l.scene].own?null:'scene.'+l.scene,on:l.on,cls:'pict',toggle:flip,gate:l,hush:l,move:{list,o:l},shift,remove:gone,
+      items:()=>[...gateItems(l),hushItem(l),['Change picture',swapTo],['Move left',()=>shift(-1),i===0,'Ctrl Left'],['Move right',()=>shift(1),i===list.length-1,'Ctrl Right'],['Duplicate',()=>{ const {id,...q}=structuredClone(l); list.splice(i+1,0,cleanLayer(q)); change(); },list.length>=4],['Back to the usual settings',()=>{ layerSpecs(l).forEach(s=>l.p[s.k]=s.def); l.m={}; delete l.deaf; change(); }],['Remove',gone,list.length<2,'Delete']],
       body:()=>[el('div',{class:'left'},el('button',{class:'face shot',id:uid+'-pick','data-still':'scene:'+l.scene,'aria-label':'Change picture',title:'Change picture',onclick:swapTo},stillOf(l)?el('img',{src:stillOf(l),alt:'',draggable:'false'}):null,el('span',{},'Change')),
           i>0?Midi.tag(choice(uid+'-blend','Expose as',BLENDS.map((b,n)=>[n,b]),l.blend,v=>{ l.blend=v; change(); },'layer.blend',()=>l.blend),l,'blend'):null,sp.pal?c('pal'):null),
         el('div',{class:'group own','data-g':'This picture'},grid(ABC.map(k=>c(k,`scene.${l.scene}.${k}`)),gate(l,uid,nameOf(l),flip))),el('div',{class:'group','data-g':'Exposure'},grid(c('level'),c('speed'))),
@@ -183,7 +190,7 @@ const Devices = (() => {
     if(Cut.on&&!P.layers.length){ const f=Cut.film; scan(f,FILM_PARAMS,'Film '); for(const t of f.tracks){ scan(t,TRACK_PARAMS,t.name+' '); if(t.fx!==P.fx) flatFx(t.fx).forEach(q=>{ if(q.on) scan(q,fxParams(q),fxName(q)+' '); }); } if(f.fx!==P.fx) flatFx(f.fx).forEach(q=>{ if(q.on) scan(q,fxParams(q),fxName(q)+' '); }); }
     return out; }     // tracks and the whole film share their movers
   const things=()=>{ const P=cx().patch; if(!Cut.on||P.layers.length) return [...P.layers,...flatFx(P.fx),...(Cut.on&&Cut.cur().clip?[Cut.cur().clip]:[])]; const f=Cut.film; return [f,...flatFx(f.fx),...f.tracks.flatMap(t=>[t,...flatFx(t.fx)])]; };      // everything these movers can move
-  const freeMover=()=>{ const P=cx().patch; return P.movers.findIndex((m,i)=>i<MOVERS.length&&!m.name&&!things().some(o=>Object.values(o.m||{}).some(l=>l.s==='m'+(i+1)))); };      // one of the first four that nobody has touched
+  const freeMover=()=>{ const P=cx().patch; return P.movers.findIndex((m,i)=>isPlain(m)&&!things().some(o=>Object.values(o.m||{}).some(l=>l.s==='m'+(i+1)))); };      // one of the usual four that nobody has touched
   function putMover(m){ const P=cx().patch, q=cleanMover(structuredClone(m),MOVERS[3]); let i=freeMover(); if(i>=0) P.movers[i]=q; else if(P.movers.length<MOVER_MAX) i=P.movers.push(q)-1; else { UI.say('Twelve movers is the limit'); return -1; } reveal('mv'+i); return i; }
   function addMover(m,onto){ const i=putMover(m); if(i<0) return; if(onto) return onto('m'+(i+1)); change(); UI.say('Drag its arrows onto any dial, or press the wave beside a dial'); }
   function mover(m,i,drives){
@@ -192,12 +199,13 @@ const Devices = (() => {
     const turn=(k,after)=>dial(uid+'-'+k,moverDial(m,k,Cut.on?Cut.film.bar:4),()=>m[k]||0,v=>{ if(v) m[k]=v; else delete m[k]; },{at:[m,k],help:'mover.'+k,after});
     let pic, go, sk; if(draws){ sk=Sketch.make(m,uid+'-draw',{at,length:()=>m.sync?m.beats:m.secs,words:time,changed:done=>{ if(done) change(); else App.touch(); }}); pic=sk.svg; pic.dataset.i='mover.draw'; go=()=>sk.tick(); }
     else { const c=pic=el('canvas',{class:'face','aria-hidden':'true'}), W=124,H=70,d=Math.min(2,devicePixelRatio||1), X0=m.run?0:W*.66; c.width=W*d; c.height=H*d;
-      go=()=>{ const x=c.getContext('2d'), ph=cx().phase(i), Y=v=>H/2-v*(H/2-10), val=q=>wave(m.shape,m.run?q/W*NEAR1:ph+(q-X0)/W*2.4,i*50), dot=m.run?ph*W:X0; x.setTransform(d,0,0,d,0,0); x.fillStyle='#090708'; x.fillRect(0,0,W,H); x.lineWidth=1.6; x.strokeStyle=hue; x.beginPath(); for(let q=0;q<=W;q+=2){ const v=Y(val(q)); q?x.lineTo(q,v):x.moveTo(q,v); } x.stroke(); x.fillStyle='#f4f0ea'; x.beginPath(); x.arc(dot,Y(val(dot)),4,0,7); x.fill(); }; }
+      go=()=>{ const x=c.getContext('2d'), ph=cx().phase(i), Y=v=>H/2-v*(H/2-10), val=q=>wave(m.shape,m.run?q/W*NEAR1:ph+(q-X0)/W*2.4,(m.of??i)*50), dot=m.run?ph*W:X0; x.setTransform(d,0,0,d,0,0); x.fillStyle='#090708'; x.fillRect(0,0,W,H); x.lineWidth=1.6; x.strokeStyle=hue; x.beginPath(); for(let q=0;q<=W;q+=2){ const v=Y(val(q)); q?x.lineTo(q,v):x.moveTo(q,v); } x.stroke(); x.fillStyle='#f4f0ea'; x.beginPath(); x.arc(dot,Y(val(dot)),4,0,7); x.fill(); }; }
     const shape=shapes(uid,m,v=>{ if(v===DRAWN&&!m.pts){ m.pts=asPoints(m.shape); m.grid=8; } m.shape=v; opened.add(uid); change(); }), told=el('p',{class:'drives',title:drives.join(', ')},drives.length?'Moves '+drives.join(', '):'Not used yet. Drag arrows to a dial.');
-    const rid=()=>{ if(i<MOVERS.length){ P.movers[i]=cleanMover(MOVERS[i],MOVERS[i]); things().forEach(o=>{ for(const k in o.m||{}) if(o.m[k].s===src) delete o.m[k]; }); } else dropMover(P.movers,i,things()); popped=null; change(); };
+    const rid=()=>{ const at=P.movers.indexOf(m); if(at<0) return; dropMover(P.movers,at,things()); if(!Cut.on) App.phases.splice(at,1);
+      for(const S of [folded,opened]) for(let j=at;j<MOVER_MAX;j++) if(S.has('mv'+(j+1))) S.add('mv'+j); else S.delete('mv'+j); store('folded',[...folded]); popped=null; change(); };      // those after it move up one place, folded or open as they were
     const box=device({uid,name:m.name?`${i+1}  ${m.name}`:'Mover '+(i+1),color:hue,help:'mover',page:'movers',cls:'mover'+(drives.length?'':' idle'),remove:rid,
       extra:el('button',{class:'tool grip',id:uid+'-grip','aria-label':`Connect mover ${i+1} to a dial`,'data-i':'grip',onpointerdown:e=>wire(e,src,m.name||'Mover '+(i+1)),onclick:e=>{ if(!e.detail) UI.say('Press the wave beside a dial to choose this mover there'); }},svg(16,'M8 1.5v13M1.5 8h13M8 1.5L6 3.7M8 1.5l2 2.2M8 14.5l-2-2.2M8 14.5l2-2.2M1.5 8l2.2-2M1.5 8l2.2 2M14.5 8l-2.2-2M14.5 8l-2.2 2')),
-      items:()=>[['Rename',()=>{ const r=$(uid+'-open').getBoundingClientRect(); UI.ask(r.left,r.top-84,'Name this mover',m.name||'',t=>{ t=t.trim(); if(t) m.name=t.slice(0,40); else delete m.name; change(); }); }],['Duplicate',()=>{ if(P.movers.length>=MOVER_MAX) return UI.say('Twelve movers is the limit'); P.movers.push(structuredClone(m)); reveal('mv'+(P.movers.length-1)); change(); },P.movers.length>=MOVER_MAX],['Ready-made movers',()=>UI.browse('movers')],[i<MOVERS.length?'Clear':'Remove',rid,false,'Delete']],
+      items:()=>[['Rename',()=>{ const r=$(uid+'-open').getBoundingClientRect(); UI.ask(r.left,r.top-84,'Name this mover',m.name||'',t=>{ t=t.trim(); if(t) m.name=t.slice(0,40); else delete m.name; change(); }); }],['Duplicate',()=>{ if(P.movers.length>=MOVER_MAX) return UI.say('Twelve movers is the limit'); const {of,...copy}=structuredClone(m); P.movers.push(copy); reveal('mv'+(P.movers.length-1)); change(); },P.movers.length>=MOVER_MAX],['Ready-made movers',()=>UI.browse('movers')],['Remove',rid,false,'Delete']],
       body:()=>[draws?el('div',{class:'left draw'},pic,el('div',{class:'under'},shape,choice(uid+'-grid','Grid',GRIDS,m.grid??8,v=>{ m.grid=v; change(); },'mover.grid'),el('div',{class:'choice','data-i':'mover.point'},el('label',{for:sk.time.id},'Point at'),sk.time),el('div',{class:'choice','data-i':'mover.point'},el('label',{for:sk.high.id},'Height'),sk.high))):el('div',{class:'left'},pic,shape,told),
         el('div',{class:'picks'},choice(uid+'-run','Runs',RUNS.map((r,n)=>[n,r]),m.run||0,v=>{ if(v) m.run=v; else delete m.run; change(); },'mover.run'),choice(uid+'-sync','Timing',[[0,'Free'],[1,'In tempo']],m.sync,v=>{ m.sync=v; change(); },'mover.sync'),
           m.sync?choice(uid+'-beats',m.run?'Length':'Cycle',BEATS,m.beats,v=>{ m.beats=v; change(); },'mover.beats'):null,once&&!Cut.on?again():draws?told:null),
@@ -257,7 +265,7 @@ const Devices = (() => {
       many?el('button',{class:'add low',id:'make-rack','data-i':'rack.make',onclick:()=>group()},'Group into a rack'):null)));
     out.push(flow('movers','Movers'));
     if(!Cut.on) out.push(keep('tmp',[],App.set.bpm,()=>{ const bpm=el('input',{class:'field',id:'bpm',type:'number',min:30,max:300,step:'any','aria-label':'Tempo',value:+App.set.bpm.toFixed(1),onchange:e=>{ const v=+e.target.value; if(v>=30&&v<=300) App.set.bpm=v; else e.target.value=App.set.bpm; App.commit(); }}); return device({uid:'tmp',name:'Tempo',color:'#ff8d92',help:'tempo',body:()=>[el('div',{class:'picks'},bpm,el('button',{class:'btn',id:'tap',onclick:()=>App.tap()},'Tap'))]}); }));
-    out.push(...P.movers.map((m,i)=>{ const d=drivesOf(i,P); i<MOVERS.length&&!d.length&&!m.name&&JSON.stringify(m)===JSON.stringify(cleanMover(MOVERS[i],MOVERS[i]))?dozing.add('mv'+i):dozing.delete('mv'+i); return keep('mv'+i,[m,P],[m,d,m.sync?Cut.on?Cut.film.bar:0:0],()=>mover(m,i,d)); }),keep('addM',[],P.movers.length>=MOVER_MAX,()=>add('add-mover',P.movers.length>=MOVER_MAX?'Twelve is the limit':'Add a mover','movers','add.mover',P.movers.length>=MOVER_MAX)));
+    out.push(...P.movers.map((m,i)=>{ const d=drivesOf(i,P); !d.length&&isPlain(m)?dozing.add('mv'+i):dozing.delete('mv'+i); return keep('mv'+i,[m,P],[m,d,m.sync?Cut.on?Cut.film.bar:0:0],()=>mover(m,i,d)); }),keep('addM',[],P.movers.length>=MOVER_MAX,()=>add('add-mover',P.movers.length>=MOVER_MAX?'Twelve is the limit':'Add a mover','movers','add.mover',P.movers.length>=MOVER_MAX)));
     if(!Cut.on) out.push(keep('prj',[],['pace','light','age','move'].map(k=>App.set[k]),()=>device({uid:'prj',name:'Projector',color:'#8c8280',help:'projector',body:()=>[grid(MASTERS.map(master))]})));
     return out;
   }
@@ -278,9 +286,14 @@ const Devices = (() => {
   let nextTick=0; function tick(){ if(!strip||$('chain').hidden||shut) return; const now=performance.now(); if(now<nextTick) return; nextTick=now+55; for(const key of near.values()) for(const [,f] of made.get(key)?.ticks||[]) f(); }
 
   function foldLabel(){ const f=$('fold-all'), p=$('pick-all'); if(f) f.textContent=allFolded()?'Unfold all':'Fold all'; if(p) p.textContent=picked.size?'Choose none':'Choose all'; }
+  // Following the sound: a switch for what is shown here. Live that is the preset; on the timeline a clip, a track or the whole film.
+  function earSwitch(r){
+    if(r?.kind==='sound') return null; const chain=r?[[Cut.film,'the film'],...(r.track?[[r.track,'the track']]:[]),...(r.clip?[[r.clip.patch,'this clip']]:[])]:[[App.patch,'this preset']], here=chain.at(-1), all=!r&&!App.set.ears, off=all?'everything':chain.find(([o])=>o.deaf)?.[1];
+    return el('button',{id:'ears',role:'switch','aria-checked':String(!off),'aria-label':'Follow the sound','data-i':'ears',onclick:()=>{ if(off){ chain.forEach(([o])=>{ delete o.deaf; }); if(!r) App.set.ears=1; } else here[0].deaf=true; change(); UI.say(off?'It follows the sound again':`Sound no longer moves ${here[1]}`); }},off?`Sound is off for ${off}`:'Follows the sound');
+  }
   function heading(){
     const r=Cut.on?Cut.cur():null, jump=(k,n)=>el('button',{id:'jump-'+k,onclick:()=>{ const t=$('flow-'+k); if(t) strip.scrollTo({left:t.offsetLeft-strip.offsetLeft-4,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'}); }},n);
-    side.replaceChildren(Cut.on?Timeline.who():el('strong',{class:'of'},App.patch.name),shut?'':el('div',{class:'jumps',role:'group','aria-label':'Go to'},!r||r.kind==='clip'?jump('pictures','Pictures'):null,r?.kind==='sound'?null:[jump('effects','Effects'),jump('movers','Movers')]),shut?'':el('div',{class:'jumps all'},el('button',{id:'pick-all','data-i':'pickall',onclick:()=>picked.size?unchoose():chooseAll()},'Choose all'),el('button',{id:'fold-all','data-i':'foldall',onclick:()=>foldThese(boxes(),!allFolded())},'Fold all'))); foldLabel();
+    side.replaceChildren(Cut.on?Timeline.who():el('strong',{class:'of'},App.patch.name),shut?'':el('div',{class:'jumps',role:'group','aria-label':'Go to'},!r||r.kind==='clip'?jump('pictures','Pictures'):null,r?.kind==='sound'?null:[jump('effects','Effects'),jump('movers','Movers')]),shut?'':el('div',{class:'jumps all'},el('button',{id:'pick-all','data-i':'pickall',onclick:()=>picked.size?unchoose():chooseAll()},'Choose all'),el('button',{id:'fold-all','data-i':'foldall',onclick:()=>foldThese(boxes(),!allFolded())},'Fold all')),shut?'':el('div',{class:'jumps ears'},earSwitch(r))); foldLabel();
   }
 
   // ---- the info box: says what the thing under the pointer, or the focused one, is for
@@ -300,7 +313,7 @@ const Devices = (() => {
     const c=UI.carry, P=cx().patch, F=P.fx, at=(list,o)=>{ if(!spot?.d) return list.push(o); const i=list.indexOf(spot.d.move.o); list.splice(i+(spot.at==='after'?1:0),0,o); };
     if(moving){ const {list,o}=moving; if(!spot?.d||spot.d.move.o===o) return; list.splice(list.indexOf(o),1); at(list,o); reveal(''); return change(); }
     if(c.mover) return addMover(c.mover,spot?.take);
-    if(c.rack){ const q=cleanRack({...c.rack,id:'',on:true}); at(F,q); reveal('F-'+q.id); return change(); }
+    if(c.rack){ const q=cleanRack({...c.rack,id:'',on:true}); at(F,q); bringMovers(P.movers,[q,...q.fx]); reveal('F-'+q.id); return change(); }
     if(c.fx){ const f=F.find(f=>f.id===c.fx); if(spot?.d?.move.o!==f){ F.splice(F.indexOf(f),1); at(F,f); } f.on=true; reveal('F-'+c.fx); return change(); }
     if(c.scene||c.file){ if(!P.layers.length) return UI.say('Choose a clip first, then drop a picture on it'); if(P.layers.length>=4) return UI.say('Four pictures is the limit'); const l=cleanLayer({scene:c.scene||'own',file:c.file,p:{level:.6},seed:Math.random()*300}); at(P.layers,l); reveal('L'+P.layers.indexOf(l)); return change(); }
     if(c.patch&&!Cut.on) return App.load(c.key);
@@ -323,7 +336,7 @@ const Devices = (() => {
     addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&e.altKey&&e.key.toLowerCase()==='l'&&!$('panel').hidden){ e.preventDefault(); e.stopImmediatePropagation(); toggle(); } },true);
   }
   function showFx(id){ document.body.classList.add('devs'); reveal('F-'+id); if(shut) toggle(false); else UI.draw(); }
-  function addRack(F,r){ const c=cleanRack({...r,id:'',on:true}); F.push(c); reveal('F-'+c.id); change(); return c; }
+  function addRack(F,r){ const c=cleanRack({...r,id:'',on:true}); F.push(c); bringMovers(cx().patch.movers,[c,...c.fx]); reveal('F-'+c.id); change(); return c; }
   function addFx(F,id){ const f=F.find(f=>f.id===id); f.on=true; reveal('F-'+id); change(); return f; }
   function addPicture(k,file){ const P=cx().patch; if(!P.layers.length) return UI.say('Choose a clip first'); if(P.layers.length>=4) return UI.say('Four pictures is the limit'); P.layers.push(cleanLayer({scene:k,file,p:{level:.6},seed:Math.random()*300})); reveal('L'+(P.layers.length-1)); change(); }
   return {init,draw,tick,toggle,showFx,addRack,addMover,addFx,addPicture,setPicture,reveal,nameOf,swap,stay,MASTERS,get shut(){return shut;}};

@@ -37,7 +37,8 @@ An effect has at most six controls. Its place in `EFFECTS` is its usual place in
 Give a picture `pal:0` and it gets the Palette control; its shader then reads `uPal[0]` (dark sky) and `uPal[1..4]` (lamps). Add colours to `PALETTES`, at the end, so saved films keep theirs.
 A picture's `ear` entry says which of its controls follow the music by default.
 
-**The devices:** the strip runs left to right, as the picture does: pictures, effects, movers. Drag a dial up or down, Shift for fine steps, double-click to reset, click the number to type. The wave beside a dial lets a mover or the music turn it.
+**The devices:** the strip runs left to right, as the picture does: pictures, effects, movers. Drag a dial up or down, Shift for fine steps, double-click to reset, click the number to type. The wave beside a dial lets a mover or the music turn it. Every mover can be removed, and links to the ones after it are kept.
+**Not following the sound:** `Follows the sound`, at the left of the strip, switches it off for the preset, clip, track or whole film shown there. The menu of a picture or effect does it for that one, `Nothing` in a dial's little window for one dial, and the Music tab for everything live. In the data it is `deaf:true`; a dial held still has the link `{s:'off'}`. Movers that wait for a drum then run on the tempo.
 Drag a title bar to reorder, double-click it to fold. Ctrl Alt L hides the strip. On the timeline it shows whatever is selected: a clip, a track, a sound or the whole film.
 A module is built again only when something it shows has changed (`keep` in `devices.js`): anything new it shows must be part of what `keep` compares.
 

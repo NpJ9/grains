@@ -61,7 +61,7 @@ const Sound = (() => {
   }
   function picture(film,sec,data){           // fills the texture the pictures draw sound from
     const list=clips(film), H=Ear.H;
-    if(!list.length){ for(let r=0;r<H;r++) for(let i=0;i<W;i++) data[r*W+i]=r?Ear.humSpec(i/(W-1),sec-(r-1)/24):Ear.humWave(i/(W-1),sec); return; }
+    if(!list.length) return Ear.hum(data,sec);
     for(let r=0;r<H;r++){ const t=r?sec-(r-1)/24:sec, o=r*W; let hit=null;
       for(const c of list){ const [a,b]=reach(c,film); if(t>=a&&t<b){ const f=Math.floor((c.lead+t-a)*RATE), an=shelf.get(c.file); if(f>=0&&f<an.n) hit=an.rows.subarray((f*2+(r?1:0))*W,(f*2+(r?1:0)+1)*W); } }
       if(hit) data.set(hit,o); else data.fill(r?0:127,o,o+W); }

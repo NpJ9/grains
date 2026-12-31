@@ -84,6 +84,7 @@ const Ear = (() => {
   // A slow made-up signal for the pictures when nothing is playing, at any moment.
   const humSpec=(x,clock)=>{ const n=(x,s)=>wave1(x,s)*.5+.5; return clamp(Math.pow(n(x*2.6+clock*.05,3)*.6+n(x*7-clock*.09,9)*.4,2.2)*.95*(1-.3*x),0,1)*255; };
   const humWave=(x,clock)=>127.5+127.5*clamp(.5*Math.sin(x*12.5+clock*.9)*Math.sin(clock*.23+x*3)+.28*Math.sin(x*31-clock*1.3)*Math.sin(clock*.17+1),-1,1);
+  const hum=(data,sec)=>{ for(let r=0;r<H;r++) for(let i=0;i<W;i++) data[r*W+i]=r?humSpec(i/(W-1),sec-(r-1)/24):humWave(i/(W-1),sec); };
   const row=new Uint8Array(W*2);
   function tick(dt,smooth,gain){
     clock+=dt;
@@ -94,5 +95,5 @@ const Ear = (() => {
   // How long ago the last kick, snare or hit was, and how long until the next one should come if they go on as they have.
   function trig(kind){ const l=beats_[kind], n=l.length, last=n?l[n-1]:-1e9, gaps=l.slice(1).map((t,i)=>t-l[i]).sort((a,b)=>a-b), next=n>2?last+gaps[gaps.length>>1]-clock:1e9; return {since:clock-last,next:next<0?1e9:next}; }
   const wave1=(x,s)=>window.waveShape(1,x,s);
-  return {W,H,data,v,can,meter,settle,humSpec,humWave,start,stop,inputs,tick,trig,names,get on(){return !!an;},get kind(){return kind;},get label(){return label;},get device(){return device;}};
+  return {W,H,data,v,can,meter,settle,hum,start,stop,inputs,tick,trig,names,get on(){return !!an;},get kind(){return kind;},get label(){return label;},get device(){return device;}};
 })();

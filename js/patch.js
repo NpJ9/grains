@@ -73,25 +73,28 @@ function tidy(pts){                          // no more than two points on one b
 function slicePts(pts,a,b,s){                // a copy of the stretch a..b, with points at both ends
   const c=pts.map(p=>[...p]); knot(c,a,s); knot(c,b,s); const i=c.findLastIndex(p=>p[0]<a+1e-6), j=c.findIndex(p=>p[0]>b-1e-6); return c.slice(i,Math.max(i,j)+1);
 }
+const isDeaf=o=>o?.deaf?{deaf:true}:{};       // it does not follow the sound
 function cleanLayer(l){
   const scene=Object.hasOwn(SCENES,l?.scene)?l.scene:'nebula';
   return {id:nextId++,scene,on:l?.on!==false,blend:clamp(Math.round(+l?.blend||0),0,BLENDS.length-1),
-    seed:clamp(+l?.seed||0,0,5000),...(SCENES[scene].own?{file:String(l.file||'').slice(0,40)}:{}),...cleanParams(l,[SWITCH,...layerSpecs({scene})])};
+    seed:clamp(+l?.seed||0,0,5000),...isDeaf(l),...(SCENES[scene].own?{file:String(l.file||'').slice(0,40)}:{}),...cleanParams(l,[SWITCH,...layerSpecs({scene})])};
 }
 const SWITCH=S('on','On or off',0,1,1,{opts:['Off','On']});   // exists only to be automated or switched by a mover
 const MIX=S('mix','Dry / wet',0,1,1,{fmt:v=>Math.round(v*100)+'%'});      // every effect has one: how much of it is mixed with the picture that came in
 const RACK_PARAMS=[S('amt','Amount',0,1,1)], isRackId=v=>typeof v==='string'&&/^r[a-z0-9]{6,24}$/.test(v), rackId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const flatFx=list=>list.flatMap(f=>f.fx?[f,...f.fx]:[f]), fxParams=f=>f.fx?RACK_PARAMS:[...EFFECTS[f.id].params,MIX], fxName=f=>f.fx?f.name:EFFECTS[f.id].name;
-const oneFx=f=>({id:f.id,on:!!f.on,...cleanParams(f,[SWITCH,...EFFECTS[f.id].params,MIX])});
+const oneFx=f=>({id:f.id,on:!!f.on,...isDeaf(f),...cleanParams(f,[SWITCH,...EFFECTS[f.id].params,MIX])});
 function cleanRack(r){                       // accepts anything, returns a rack that is safe to run
   const seen=new Set(), fx=(Array.isArray(r?.fx)?r.fx:[]).filter(f=>f&&Object.hasOwn(EFFECTS,f.id)&&!seen.has(f.id)&&seen.add(f.id));
-  return {id:isRackId(r?.id)?r.id:rackId(),name:String(r?.name||'Rack').slice(0,60),on:r?.on!==false,...cleanParams(r,[SWITCH,...RACK_PARAMS]),fx:fx.map(f=>oneFx({...f,on:f.on!==false}))};
+  return {id:isRackId(r?.id)?r.id:rackId(),name:String(r?.name||'Rack').slice(0,60),on:r?.on!==false,...isDeaf(r),...cleanParams(r,[SWITCH,...RACK_PARAMS]),fx:fx.map(f=>oneFx({...f,on:f.on!==false}))};
 }
 const isUp=(src,k)=>src[k+'up']??((src[k]||0)>.5);
 // While the film plays, a control you are turning by hand answers to you and not to its curve: object -> {control: {v, from}}, from in its own beats.
 const HELD=new Map(), heldAt=(o,k,when)=>{ const h=HELD.size&&HELD.get(o)?.[k]; return h&&(when===undefined||when>=h.from-1e-6)?h.v:undefined; };
 const drawnOn=(f,when)=>(heldAt(f,'on',when)??(when!==undefined&&f.a?.on?curve(f.a.on,when,SWITCH):1))>.5;
-const running=(f,env)=>f.on&&drawnOn(f,env?.when)&&!(f.m?.on&&env?.src&&env.move>0&&isUp(env.src,f.m.on.s)===f.m.on.d<0);     // switched on, at this moment as well
+// Following the sound can be switched off for one device, for a clip or preset (env.deaf), or everywhere. What was linked to it then stays where it is set.
+const isEar=k=>!!SOURCES[k]?.get, unheard=(o,k,env)=>(o.deaf||env.deaf)&&isEar(k);
+const running=(f,env)=>f.on&&drawnOn(f,env?.when)&&!(f.m?.on&&env?.src&&!unheard(f,f.m.on.s,env)&&env.move>0&&isUp(env.src,f.m.on.s)===f.m.on.d<0);     // switched on, at this moment as well
 function cleanFx(fx){                       // every effect once, in the order given, and any racks among them
   const seen=new Set(), order=[]; let racks=0;
   for(const f of Array.isArray(fx)?fx:[]){ if(!f) continue;
@@ -101,24 +104,27 @@ function cleanFx(fx){                       // every effect once, in the order g
   return order.map(f=>f.fx?f:oneFx(f));
 }
 function cleanPatch(x){                     // accepts anything, returns a patch that is safe to run
-  return {
-    name:String(x?.name||'Untitled reel').slice(0,60), note:String(x?.note||'').slice(0,160),
+  const p={
+    name:String(x?.name||'Untitled reel').slice(0,60), note:String(x?.note||'').slice(0,160),...isDeaf(x),
     layers:(Array.isArray(x?.layers)&&x.layers.length?x.layers.slice(0,4):[{scene:'nebula'}]).map(cleanLayer),
     fx:cleanFx(x?.fx), movers:cleanMovers(x?.movers),
   };
+  bringMovers(p.movers,[...p.layers,...flatFx(p.fx)]); return p;
 }
 
 window.waveShape=wave;
 // What live music does when nobody has patched it by hand. Amounts are gentle; the Reaction dial scales them.
 const EAR_LAYER={level:['level',.16],size:['bass',.045]}, EAR_FX={rays:{amt:['bass',.22]},rings:{amt:['hit',.30]},ball:{size:['bass',.05]},oil:{bands:['bass',.12]},spin:{turn:['hit',.08]},glitch:{amt:['hit',.35]},raster:{h:['bass',.30]},drip:{len:['level',.25]},matte:{size:['bass',.07]},multi:{x:['bass',.06]},hal:{glow:['bass',.30]},disp:{amt:['highs',.10]},warp:{amt:['bass',.20]},leak:{amt:['level',.35]},echo:{zoom:['bass',.10]},swoosh:{len:['hit',.14]},flare:{str:['highs',.30]}};
 // Your own files stay as they were filmed unless you link something to them.
-const earLink=(o,k)=>o.scene?(SCENES[o.scene].own?null:SCENES[o.scene].ear?.[k]||EAR_LAYER[k]):EAR_FX[o.id]?.[k];
+const earOf=(o,k)=>o.scene?(SCENES[o.scene].own?null:SCENES[o.scene].ear?.[k]||EAR_LAYER[k]):EAR_FX[o.id]?.[k];
+
+const earLink=(o,k)=>o.deaf?null:earOf(o,k), STILL='off';       // STILL: a link to nothing, which keeps the sound from moving a control by itself
 
 // Value of a control right now: where the slider sits, plus whatever moves it.
 function live(o,s,src,env){
   const drawn=env.when!==undefined&&o.a?.[s.k]; let v=heldAt(o,s.k,env.when)??(drawn?curve(drawn,env.when,s):o.p[s.k]); const l=o.m[s.k];
   if(l&&src){
-    const x=(src[l.s]||0)*l.d*env.move*.5;
+    const x=unheard(o,l.s,env)?0:(src[l.s]||0)*l.d*env.move*.5;
     if(s.log) v=Math.exp(Math.log(v)+x*Math.log(s.max/s.min)); else v+=x*(s.max-s.min);
     if(s.wrap){ const r=s.max-s.min; v=((v-s.min)%r+r)%r+s.min; } else v=clamp(v,s.min,s.max);
   }

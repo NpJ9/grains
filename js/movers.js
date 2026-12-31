@@ -2,6 +2,7 @@
 //   {shape, sync, secs, beats}  and, when they are used: run, pts, grid, smooth, start, wait, name
 //   run   when it runs: round and round, once, at every kick or snare, or so that it lands on the next one (RUNS)
 //   pts   the drawn shape: [[x,y,bend],...], both 0..1, from the start of a round to its end
+//   of    the place it had before one ahead of it was taken away, so that it goes on moving exactly as it did
 // A drawn shape only ever pushes a dial one way, from where it is set, by up to its Depth. The others swing to both sides.
 // Everything is worked out from the place in the film, so a moment always looks the same.
 const DRAWN=5, MOVER_MAX=12, NEAR1=1-1e-9;
@@ -22,7 +23,7 @@ function moverPhase(m,c){
   if(m.run===1) return hold((c.local-(m.wait||0)*(m.sync?c.bs:1))/len);
   const t=c.trig(RUN_ON[m.run]); return m.run>4?hold(1-t.next/len):hold(t.since/len);
 }
-const shapeAt=(m,i,ph)=>m.shape===DRAWN?curve(m.pts,ph-Math.floor(ph),0)*2:wave(m.shape,ph,i*50);      // twice, so that a full Depth carries a dial from one end to the other
+const shapeAt=(m,i,ph)=>m.shape===DRAWN?curve(m.pts,ph-Math.floor(ph),0)*2:wave(m.shape,ph,(m.of??i)*50);      // twice, so that a full Depth carries a dial from one end to the other
 function moverAt(m,i,c){
   const ph=moverPhase(m,c); let v;
   if(m.smooth>0){ const w=m.smooth*.25; v=0; for(let k=-4;k<=4;k++){ const q=ph+k/8*w; v+=shapeAt(m,i,m.run?hold(q):q)/9; } } else v=shapeAt(m,i,ph);
@@ -44,12 +45,20 @@ function moverDial(m,k,bar=4){
 function cleanMover(m,d){
   const o={shape:clamp(Math.round(+m.shape||0),0,SHAPES.length-1),sync:m.sync?1:0,secs:clamp(+m.secs||d.secs,.1,240),beats:BEATS.find(b=>Math.abs(b[0]-m.beats)<.001)?.[0]??d.beats}, part=(k,a,b)=>{ const v=clamp(+m[k]||0,a,b); if(v) o[k]=v; };
   part('run',0,RUNS.length-1); if(o.run) o.run=Math.round(o.run); if(o.shape===DRAWN||Array.isArray(m.pts)){ o.pts=cleanPts(m.pts); o.grid=GRIDS.some(g=>g[0]===m.grid)?m.grid:8; }
-  part('smooth',0,1); part('start',0,1); part('wait',0,1024); if(m.name) o.name=String(m.name).slice(0,40); return o;
+  part('smooth',0,1); part('start',0,1); part('wait',0,1024); part('of',0,MOVER_MAX); if(o.of) o.of=Math.round(o.of); if(m.name) o.name=String(m.name).slice(0,40); return o;
 }
-const cleanMovers=ms=>{ const l=Array.isArray(ms)?ms.slice(0,MOVER_MAX):[]; return [...MOVERS.map((d,i)=>cleanMover(l[i]||d,d)),...l.slice(MOVERS.length).map(m=>cleanMover(m||{},MOVERS[3]))]; };
+// Where nothing is said there are the usual four. A list is kept as it is, so any of them can be taken away.
+const cleanMovers=ms=>(Array.isArray(ms)?ms.slice(0,MOVER_MAX):MOVERS).map((m,i)=>cleanMover(m||MOVERS[i]||{},MOVERS[i]||MOVERS[3]));
+const PLAIN_MOVERS=new Set(), isPlain=m=>{ if(!PLAIN_MOVERS.size) MOVERS.forEach(d=>PLAIN_MOVERS.add(JSON.stringify(cleanMover(d,d)))); const {of,...q}=m; return PLAIN_MOVERS.has(JSON.stringify(q)); };      // one of the usual four, as it came
+// Something with movement of its own has come in, such as a rack. If one of the usual movers it needs is not here any more, it is put back.
+function bringMovers(ms,things){
+  const here=ms.length, at={}; for(const o of things) for(const k in o.m||{}){ const n=+/^m(\d+)$/.exec(o.m[k].s)?.[1]; if(!(n>here)) continue;
+    if(!at[n]&&MOVERS[n-1]&&ms.length<MOVER_MAX) at[n]=ms.push(cleanMover(MOVERS[n-1],MOVERS[n-1])); if(at[n]) o.m[k].s='m'+at[n]; else delete o.m[k]; }
+  return ms;
+}
 // Taking one away: whatever it moved is let go, and links to the ones after it move down by one.
 function dropMover(ms,i,things){
-  ms.splice(i,1); for(const o of things) for(const k in o.m||{}){ const n=+/^m(\d+)$/.exec(o.m[k].s)?.[1]; if(n===i+1) delete o.m[k]; else if(n>i+1) o.m[k].s='m'+(n-1); }
+  ms.forEach((m,j)=>{ if(j>i) m.of??=j; }); ms.splice(i,1); for(const o of things) for(const k in o.m||{}){ const n=+/^m(\d+)$/.exec(o.m[k].s)?.[1]; if(n===i+1) delete o.m[k]; else if(n>i+1) o.m[k].s='m'+(n-1); }
 }
 
 // ---- ready-made ones

@@ -132,8 +132,8 @@ const UI = (() => {
     if(!on) parts.push(el('p',{class:'hint'},Desktop?'This computer follows whatever Windows is playing. Sound sent through an ASIO driver may skip Windows, so use an interface input for that.':Ear.can.system()?'This computer: choose Entire screen, then switch on system audio in the browser\'s window. Sound sent through an ASIO driver may skip Windows, so use an interface input for that.':'To follow the sound playing inside your computer, open the copy on your own computer.'));
     if(on&&Ear.kind==='input'){ const box=el('div'); parts.push(box); Ear.inputs().then(l=>{ if(l.length>1) box.append(el('div',{class:'pick'},el('span',{},'Input'),chips('Input',l,Ear.device,v=>App.listen('input',v),'ear-dev'))); }); }
     parts.push(el('div',{class:'meters'},Object.entries(Ear.names).map(([k,n])=>{ const b=el('i'); ticks.push(()=>{ b.style.transform=`scaleX(${Ear.v[k].toFixed(3)})`; }); return el('div',{class:'meter'},el('span',{},n),el('div',{},b)); })),
-      setting(S('react','Reaction',0,2,1)),setting(S('smooth','Smoothness',0,1,.45)),setting(S('sens','Sensitivity',.25,8,1,{log:1})),
-      el('p',{class:'hint',style:'margin-top:14px'},'Every picture and effect already reacts on its own. To choose what follows what, press the wave beside any dial and pick Loudness, Bass, Mids, Highs or Hits.'));
+      choice('Follow the sound','ears',[[1,'On'],[0,'Off']]),setting(S('react','Reaction',0,2,1)),setting(S('smooth','Smoothness',0,1,.45)),setting(S('sens','Sensitivity',.25,8,1,{log:1})),
+      el('p',{class:'hint',style:'margin-top:14px'},'Every picture and effect already reacts on its own. To choose what follows what, press the wave beside any dial and pick Loudness, Bass, Mids, Highs or Hits, or Nothing to keep it still. To stop one preset from following, press Follows the sound at the left of the strip.'));
     return parts;
   };
 

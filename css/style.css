@@ -334,7 +334,8 @@ body:not(.cutting):not(.panelled) #modes{background:rgb(12 10 11/.6)}body:not(.c
 .lamp{width:44px;height:38px;min-height:0;padding:0;display:grid;place-items:center;cursor:pointer}.lamp::before{content:"";width:20px;height:20px;border-radius:50%;border:2px solid #6b6162}.lamp[aria-checked=true]::before{background:var(--c);border-color:var(--c);box-shadow:0 0 9px color-mix(in srgb,var(--c) 55%,transparent)}
 .gate.moved .dial::after{content:none}.gate .dial{cursor:pointer}
 .pop select{height:34px;margin-top:6px;width:100%}.pop .row.plain:has(.chips){display:block}
-.jumps.all{margin-top:-4px}
+.jumps.all,.jumps.ears{margin-top:-4px}#ears::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:1px;box-sizing:border-box;border:1.5px solid currentColor}#ears[aria-checked=true]::before{background:var(--rose);border-color:var(--rose)}#ears[aria-checked=false]{color:var(--rose)}
+.tool.hush{color:var(--rose)}.pop .why{margin:6px 0 0;font-size:14px;color:var(--rose);max-width:34ch}
 #picks{grid-column:1/-1;padding:7px 12px 8px;border-top:1px solid var(--line);font-size:14px}#picks[hidden],#info[hidden]{display:none}.shut #picks{display:none}#picks h3{font-size:15px;font-weight:500;margin:0 0 6px}.pk{display:grid;grid-template-columns:1fr 1fr;gap:5px}.pk .btn{min-height:30px;padding:0 8px;font-size:14px}
 .dev.picked{box-shadow:0 0 0 2px var(--ink)}.dev.picked>header{background:color-mix(in srgb,var(--c) 48%,#1d191a)}
 [id^=shelf-]{padding-inline:6px!important}

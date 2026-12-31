@@ -14,9 +14,11 @@ const Cut = (() => {
   const target=()=>{ const r=cur(); return r.kind==='clip'?r.clip.patch:r.kind==='track'?{layers:[],fx:r.track.fx,movers:film.movers}:{layers:[],fx:film.fx,movers:film.movers}; };
 
   // ---- the state of everything at a moment
-  const clockOf=(m,i,sec,local)=>({loop:m.sync?sec/bs()/m.beats:(OFFS[i]||0)+local/m.secs,local,bs:bs(),trig:k=>Sound.trig(film,sec,k)});
-  function srcAt(movers,sec,local,out){
-    moversInto(out,movers,(i,m)=>clockOf(m,i,sec,local)); return Sound.at(film,sec,out);
+  // deaf: whether following the sound is switched off here, for the whole film, the track or the clip. The grid then stands in for the drums.
+  const deafAt=(clip,track)=>!!(film.deaf||track?.deaf||clip?.patch.deaf);
+  const clockOf=(m,i,sec,local,deaf)=>({loop:m.sync?sec/bs()/m.beats:(OFFS[m.of??i]||0)+local/m.secs,local,bs:bs(),trig:k=>deaf?gridTrig(k,sec/bs(),bs()):Sound.trig(film,sec,k)});
+  function srcAt(movers,sec,local,out,deaf){
+    moversInto(out,movers,(i,m)=>clockOf(m,i,sec,local,deaf)); if(deaf){ for(const k in Ear.v) out[k]=0; return out; } return Sound.at(film,sec,out);
   }
   let soundSig='', reacting=0, rev=0, stale=true;      // rev: goes up with every change to the film. stale: some small pictures may be out of date
   // What a clip's own speed, its track's and the film's come to: k, the steady part, and those that change over time.
@@ -24,28 +26,28 @@ const Cut = (() => {
   function gears(clip,track){ let k=1; const moving=[]; for(const [o,s] of [[clip,PACE],[track,T_SPEED],[film,F_SPEED]]) if(o){ if(o.m[s.k]||o.a?.[s.k]||handed(o,s)) moving.push([o,s]); else k*=o.p[s.k]; } return {k,moving,linked:moving.some(([o,s])=>o!==clip&&o.m[s.k])}; }
   // How far a clock moves in a second, at local second u of what starts at second base.
   const tmp={}, tmp2={}, own_={move:1,age:1,react:0,when:0}, wide_={move:1,age:1,react:0,when:0};
-  function rateAt(o,s,g,push,u,base,movers){
-    own_.when=u/bs(); own_.react=reacting; let v=live(o,s,srcAt(movers,base+u,u,tmp),own_)*g.k*(push?1+reacting*(.9*tmp.level+.5*tmp.hit):1); if(!g.moving.length) return v;
-    own_.react=0; wide_.when=own_.when+base/bs(); if(g.linked) srcAt(film.movers,base+u,base+u,tmp2); for(const [q,s] of g.moving) v*=s===PACE?live(q,s,tmp,own_):live(q,s,g.linked?tmp2:null,wide_); return v; }
+  function rateAt(o,s,g,push,u,base,movers,deaf){
+    own_.when=u/bs(); own_.react=deaf?0:reacting; let v=live(o,s,srcAt(movers,base+u,u,tmp,deaf),own_)*g.k*(push?1+own_.react*(.9*tmp.level+.5*tmp.hit):1); if(!g.moving.length) return v;
+    own_.react=0; wide_.when=own_.when+base/bs(); for(const [q,s] of g.moving) v*=s===PACE?live(q,s,tmp,own_):live(q,s,g.linked?srcAt(film.movers,base+u,base+u,tmp2,!!(film.deaf||q.deaf)):null,wide_); return v; }
   // How far a clock has run by local second ls. Exact when the speed is steady; otherwise added up in small
   // steps from the start of the clip and remembered, so the answer is the same however you got there.
   const runs=new WeakMap();
-  function run(o,s,x0,g,push,ls,base,movers){
-    const link=o.m[s.k], drawn=o.a?.[s.k]; push=push&&reacting>0;
+  function run(o,s,x0,g,push,ls,base,movers,deaf){
+    const link=o.m[s.k], drawn=o.a?.[s.k]; push=push&&reacting>0&&!deaf&&!o.deaf;
     const hand=HELD.size>0&&(!!HELD.get(o)?.[s.k]||g.moving.some(([q,s])=>handed(q,s))); if(!link&&!drawn&&!push&&!hand&&!g.moving.length) return x0+ls*o.p[s.k]*g.k;
     let r=runs.get(o); if(!r||r.rev!==rev||r.k!==g.k||r.base!==base||r.movers!==movers){     // something was changed since: is it something this clock depends on?
-      const sig=JSON.stringify([o.p[s.k],link,drawn,movers,g.k,g.moving.map(([q,s])=>[s.k,q.p[s.k],q.m[s.k],q.a?.[s.k]]),g.linked&&film.movers,base,film.bpm,reacting,film.smooth,push||link||g.moving.some(([q,s])=>q.m[s.k])?soundSig:0]); if(!r||r.sig!==sig&&!hand) runs.set(o,r={sig,n:0,x:0}); Object.assign(r,{rev,k:g.k,base,movers}); if(hand) r.sig=''; }      // turned by hand it runs on from where it is, and is added up afresh afterwards
+      const sig=JSON.stringify([o.p[s.k],link,drawn,movers,g.k,g.moving.map(([q,s])=>[s.k,q.p[s.k],q.m[s.k],q.a?.[s.k],q.deaf]),g.linked&&film.movers,base,film.bpm,reacting,film.smooth,deaf,o.deaf,film.deaf,push||link||g.moving.some(([q,s])=>q.m[s.k])?soundSig:0]); if(!r||r.sig!==sig&&!hand) runs.set(o,r={sig,n:0,x:0}); Object.assign(r,{rev,k:g.k,base,movers}); if(hand) r.sig=''; }      // turned by hand it runs on from where it is, and is added up afresh afterwards
     if(r.n*STEP>ls+1e-9) r.n=r.x=0;
-    const N=Math.floor(ls/STEP+1e-6); while(r.n<N){ r.x+=rateAt(o,s,g,push,(r.n+.5)*STEP,base,movers)*STEP; r.n++; }
-    const rest=ls-N*STEP; return x0+r.x+(rest>1e-6?rateAt(o,s,g,push,N*STEP+rest/2,base,movers)*rest:0);
+    const N=Math.floor(ls/STEP+1e-6); while(r.n<N){ r.x+=rateAt(o,s,g,push,(r.n+.5)*STEP,base,movers,deaf)*STEP; r.n++; }
+    const rest=ls-N*STEP; return x0+r.x+(rest>1e-6?rateAt(o,s,g,push,N*STEP+rest/2,base,movers,deaf)*rest:0);
   }
   function envFor(clip,track,beat){
-    const lb=clip?beat-clip.start+clip.lead:beat, ls=lb*bs(), sec=beat*bs(), base=sec-ls, movers=clip?clip.patch.movers:film.movers, gear=clip?gears(clip,track):NONE;
-    const env={t:20+ls,frame:Math.round(sec*film.fps),src:srcAt(movers,sec,ls,{}),move:1,age:1,react:reacting,when:lb,hk:(clip||track)?.id+':',
-      clock:f=>{ const s=EFFECTS[f.id].params.find(s=>s.k==='speed'); return s?run(f,s,0,NONE,false,ls,base,movers):env.t; },
-      phase:l=>run(l,SPEED,l.seed,gear,!SCENES[l.scene].own,ls,base,movers),
+    const lb=clip?beat-clip.start+clip.lead:beat, ls=lb*bs(), sec=beat*bs(), base=sec-ls, movers=clip?clip.patch.movers:film.movers, gear=clip?gears(clip,track):NONE, deaf=deafAt(clip,track);
+    const env={t:20+ls,frame:Math.round(sec*film.fps),sec,deaf,src:srcAt(movers,sec,ls,{},deaf),move:1,age:1,react:deaf?0:reacting,when:lb,hk:(clip||track)?.id+':',
+      clock:f=>{ const s=EFFECTS[f.id].params.find(s=>s.k==='speed'); return s?run(f,s,0,NONE,false,ls,base,movers,deaf):env.t; },
+      phase:l=>run(l,SPEED,l.seed,gear,!SCENES[l.scene].own,ls,base,movers,deaf),
       media:clip?l=>slotFor(clip,l)?.tex?slotFor(clip,l):null:null};
-    env.phases=i=>moverPhase(movers[i],clockOf(movers[i],i,sec,ls));
+    env.phases=i=>moverPhase(movers[i],clockOf(movers[i],i,sec,ls,deaf));
     return env;
   }
 
@@ -72,7 +74,7 @@ const Cut = (() => {
     for(const t of lit(film)) for(const c of t.clips){ if(c.off||beat<c.start-soon||beat>=c.start+c.len) continue;
       for(const l of owns(c)){ const s=slot(c,l); if(!s?.el||s.el.readyState<1) continue;
         const inside=here.includes(c), w=want(s,c,l,Math.max(beat,c.start)), e=s.el;
-        if(playing&&inside){ const u=(beat-c.start+c.lead)*bs(), v=rateAt(l,SPEED,gears(c,t),false,u,beat*bs()-u,c.patch.movers);
+        if(playing&&inside){ const u=(beat-c.start+c.lead)*bs(), v=rateAt(l,SPEED,gears(c,t),false,u,beat*bs()-u,c.patch.movers,deafAt(c,t));
           if(v<.06){ e.pause(); if(!e.seeking&&Math.abs(e.currentTime-w)>.03) e.currentTime=w; }
           else { const off=w-e.currentTime, far=Math.abs(off)>.3&&Math.abs(off)<(e.duration||1)-.3;   // small gaps are closed by running a little fast or slow
             e.playbackRate=clamp(v*(1+(Math.abs(off)<.3?clamp(off*1.5,-.3,.3):0)),.0625,8); if(e.paused) e.play().catch(()=>{}); if(far&&!e.seeking) e.currentTime=w+.04; } }
@@ -109,17 +111,17 @@ const Cut = (() => {
   function paint(beat){
     if(!['p:mix','p:copy','p:blend','p:out'].every(k=>engine.ready(k))) return false;
     Sound.picture(film,beat*bs(),eardata); engine.listen(eardata);
-    const rig=engine.begin(), shown_=lit(film), fe=envFor(null,null,beat); let acc=rig.f1, alt=rig.f2, under=false;
+    const rig=engine.begin(), shown_=lit(film), fe=envFor(null,null,beat); let acc=rig.f1, alt=rig.f2, under=false, flash=false;      // flash: hits brighten the film a little, unless nothing in it follows the sound
     for(let i=film.tracks.length-1;i>=0;i--){ const t=film.tracks[i]; if(!shown_.includes(t)) continue;
       const here=t.clips.filter(c=>!c.off&&beat>=c.start&&beat<c.start+c.len).sort((a,b)=>a.start-b.start); if(!here.length) continue;
       let pic=null, cover=0, a=rig.t1, b=rig.t2;
-      here.forEach((c,n)=>{ const w=weight(c,here.slice(0,n),beat), e=envFor(c,t,beat), p=engine.chain(c.patch.fx,engine.compose(c.patch,rig,e),rig,e), all=w+cover*(1-w);
+      here.forEach((c,n)=>{ const w=weight(c,here.slice(0,n),beat), e=envFor(c,t,beat), p=engine.chain(c.patch.fx,engine.compose(c.patch,rig,e),rig,e), all=w+cover*(1-w); if(!e.deaf) flash=true;
         if(here.length===1) pic=p; else { if(!n) engine.wipe(a); engine.draw('p:mix',b,[a,p],{uP:[0,all>0?w/all:0]}); [a,b]=[b,a]; pic=a; } cover=all; });
-      const te={...fe,hk:t.id+':'}; pic=engine.chain(t.fx,pic,rig,te);
+      const te=t.deaf?envFor(null,t,beat):{...fe,hk:t.id+':'}; pic=engine.chain(t.fx,pic,rig,te);
       engine.draw('p:mix',alt,[acc,pic],{uP:[under?t.blend:0,cover*live(t,LEVEL,te.src,{...te,react:0})]}); [acc,alt]=[alt,acc]; under=true;
     }
     const out=engine.chain(film.fx,acc,rig,{...fe,hk:'film:'});
-    engine.end(out,fe.frame,2**(live(film,LIGHT,fe.src,{...fe,react:0})+.15*reacting*fe.src.hit)*1.1); return true;
+    engine.end(out,fe.frame,2**(live(film,LIGHT,fe.src,{...fe,react:0})+(flash?.15*reacting*fe.src.hit:0))*1.1); return true;
   }
   let keys_=null, keysAt=-1; const keysOf=()=>keysAt===rev&&keys_?keys_:(keysAt=rev,keys_=keysNow()), keysNow=()=>{ const k=new Set(['p:mix']); film.tracks.forEach(t=>{ t.clips.forEach(c=>engine.keysFor(c.patch).forEach(q=>k.add(q))); engine.keysFor({layers:[],fx:t.fx}).forEach(q=>k.add(q)); }); engine.keysFor({layers:[],fx:film.fx}).forEach(q=>k.add(q)); return [...k]; };
   const echoing=beat=>[film.fx,...lit(film).map(t=>t.fx),...active(beat).map(c=>c.patch.fx)].some(l=>flatFx(l).some(f=>f.on&&EFFECTS[f.id]?.history));
@@ -239,7 +241,7 @@ const Cut = (() => {
     const r=where||cur(), list=r.kind==='clip'?r.clip.patch.fx:r.kind==='track'?r.track.fx:film.fx, f=list.find(f=>f.id===id); f.on=true;
     if(where) select(r.kind,r.clip?.id||r.track?.id); commit(); UI.showFx(id); UI.say(`${EFFECTS[id].name} added to ${r.kind==='clip'?r.clip.name:r.kind==='track'?r.track.name:'the whole film'}`); }
   function addRack(r,where){                 // a copy of a rack goes on the end of a clip's, a track's or the film's effects
-    const G=group(where); if(G){ G.slice(1).forEach(c=>c.patch.fx.push(cleanRack({...r,id:'',on:true}))); select('clip',G[0].id); UI.addRack(target().fx,r); return UI.say(`${r.name} added to ${G.length} clips`); }
+    const G=group(where); if(G){ G.slice(1).forEach(c=>{ const q=cleanRack({...r,id:'',on:true}); c.patch.fx.push(q); bringMovers(c.patch.movers,[q,...q.fx]); }); select('clip',G[0].id); UI.addRack(target().fx,r); return UI.say(`${r.name} added to ${G.length} clips`); }
     const q=where||cur(); if(where){ Area.clear(); select(q.kind,q.clip?.id||q.track?.id); } UI.addRack(target().fx,r); UI.say(`${r.name} added to ${q.kind==='clip'?q.clip.name:q.kind==='track'?q.track.name:'the whole film'}`); }
   const copyOf=c=>({...structuredClone(c),id:uid()});
   // Cut a clip in two at beat x. The first part stays as it is, the rest is a new clip, added to list if there is one.
