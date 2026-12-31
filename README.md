@@ -8,12 +8,14 @@ Slow vintage film visuals for the browser that can follow live music, with a tim
 - `js/scenes-trails.js` long exposures with a moving camera: neon swooshes, whip pans, zoom bursts, tunnel lamps, lens ghosts
 - `js/scenes-lab.js` pictures made for the experiments: jellyfish, nerve cells, wet window, ripple pool, reactor core, cracked screen
 - `js/scenes-shapes.js` moving shapes after particular films by Fischinger, McLaren and Lye: rings, diamonds, squares, spirals, paper discs, cells, painted bands
+- `js/scenes-points.js` points and swarms, lines, bars and squares: starlings, dot board, pendulums, plucked strings, sliding bars and so on
+- `js/scenes-rooms.js` soft shapes and light in dark rooms: moon phases, wax, paper sheets, a door ajar, a lighthouse, a passing train and so on
 - `js/effects.js` effects, palettes, film stocks, and the engine's internal passes
 - `js/racks.js` racks: 42 ready-made chains of effects, 22 of them experiments
-- `js/patch.js` the reel format, movers, `SOURCES` (things that can move a control) and the default music reactions
+- `js/patch.js` the reel format, the headings pictures and reels are listed under, movers, `SOURCES` (things that can move a control) and the default music reactions
 - `js/movers.js` movers: LFOs and envelopes with drawn shapes, when they run, and the ready-made ones; `js/sketch.js` the editor for drawing them
 - `js/reels.js` built-in reels
-- `js/mixes.js` reels made by picking from random mixes: 20 with the Bubble chamber, with movers in tempo, and 48 experiments wired to bass, mids, highs and hits; `js/mixes-more.js` 12 quiet, minimal reels and 12 made of moving shapes
+- `js/mixes.js` reels made by picking from random mixes: 20 with the Bubble chamber, with movers in tempo, and 48 experiments wired to bass, mids, highs and hits; `js/mixes-more.js` 12 quiet, minimal reels and 12 made of moving shapes; `js/mixes-pictures.js` 32 reels, each led by one of the pictures in `scenes-points.js` and `scenes-rooms.js`
 - `js/ear.js` live listening: loudness, bass, mids, highs, hits, plus the waveform and spectrum the pictures can draw
 - `js/engine.js` WebGL2 rendering, `js/ui.js` the panel on the right, `js/app.js` clock, saving and keys
 - `js/devices.js` the strip of modules along the bottom: every picture, effect, rack and mover with its dials, and the info box

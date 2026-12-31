@@ -17,6 +17,9 @@ const SHAPES = ['Sine','Wander','Step','Pulse','Ramp','Drawn'];
 const BEATS = [[.25,'1/4 beat'],[1/3,'1/3 beat'],[.5,'1/2 beat'],[2/3,'2/3 beat'],[.75,'3/4 beat'],[1,'1 beat'],[1.5,'1 1/2 beats'],[2,'2 beats'],[3,'3 beats'],[4,'1 bar'],[8,'2 bars'],[16,'4 bars'],[32,'8 bars'],[64,'16 bars'],[128,'32 bars']];
 const MOVERS = [{shape:0,sync:0,secs:47,beats:32},{shape:1,sync:0,secs:26,beats:16},{shape:2,sync:0,secs:9,beats:4},{shape:3,sync:1,secs:4,beats:4}];
 
+// The headings pictures and presets are listed under. A new one is added here and nowhere else.
+const PICTURE_GROUPS=[['points','Points and swarms'],['bars','Lines, bars and squares'],['soft','Soft shapes'],['room','Light in dark rooms'],['shapes','Shapes in motion'],['lab','Strange waters and broken glass'],['trail','Light trails and flares'],['light','Lights and grain'],['space','Space and laboratory'],['film','After the film-makers']];
+const REEL_GROUPS=[['quiet','Quiet and minimal','Minimal'],['points','Points and swarms','Points'],['bars','Lines, bars and squares','Lines and bars'],['soft','Soft shapes','Soft shapes'],['room','Light in dark rooms','Dark rooms'],['shapes','Shapes in motion','Shapes'],['lab','Experiments, wired to the sound','Experiments'],['chamber','Out of the bubble chamber','Bubble chamber'],['trail','Light trails and flares','Light trails'],['light','Lights and grain','Lights'],['space','Space and laboratory','Space'],['film','After the film-makers','Film-makers']];      // the last word is for the buttons
 const PICTURES = () => Object.keys(SCENES).filter(k=>!SCENES[k].own);   // everything except the slot for your own files
 const hash1 = n => { const x=Math.sin(n*127.1+11.3)*43758.5453; return x-Math.floor(x); };
 const ease = f => f*f*(3-2*f);
