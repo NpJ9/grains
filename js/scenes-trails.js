@@ -38,12 +38,12 @@ vec3 scene(vec2 p,float t,float px){
 }`},
 squiggle:{name:'Night squiggles',group:'trail',abc:['How many lights','Squiggle','Mains flicker'],def:[.45,.5,.3],pal:1,ear:{b:['mids',.25],a:['level',.2]},glsl:TRAILS+`
 vec3 scene(vec2 p,float t,float px){
-  vec3 c=sky(p,t);const int N=34;
+  vec3 c=sky(p,t);const int N=34;vec2 H[N+1];for(int i=0;i<=N;i++)H[i]=hand(float(i)/float(N),4.,t,B);      // every light follows the same hand, so it is worked out once
   for(int L=0;L<3;L++){
     float z=float(L),s=L==0?.62:L==1?1.15:2.1,k=mix(.55,1.35,B)*(L==0?1.25:L==1?1.75:1.5),w=L==0?.014:L==1?.0085:.007;vec2 o=p*s+vec2(t*.016*(1.+z)+z*9.3,z*5.7+t*.006);
-    vec2 a=o+hand(0.,4.,t,B)*k;vec3 m=vec3(0),g=vec3(0);
+    vec2 a=o+H[0]*k;vec3 m=vec3(0),g=vec3(0);
     for(int i=0;i<N;i++){
-      vec2 b=o+hand(float(i+1)/float(N),4.,t,B)*k,n=floor((a+b)*.5),h=h22(n+z*17.);
+      vec2 b=o+H[i+1]*k,n=floor((a+b)*.5),h=h22(n+z*17.);
       if(h2(n+z*7.+3.)<.20+.72*A){
         vec2 d=seg(n+.5+(h-.5)*.46,a,b);float v=length(b-a)*float(N)/k,I=(.32+1.2*h.y*h.y)*1.8/(.35+v),x=(float(i)+d.y)/float(N);
         I*=mix(1.,pow(.5+.5*cos(x*6.283*58.),1.5)*2.2,C)*(1.+1.5*exp(-x*22.)+.9*exp(-(1.-x)*22.));float W=w*(.5+1.5*h.x*h.y);

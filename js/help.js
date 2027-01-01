@@ -295,6 +295,8 @@ depth:['Depth','How far the control is moved either way. To the left of the midd
 'flow.pictures':['Pictures','The picture starts here. Up to four are exposed over one another.'],
 'flow.effects':['Effects','The picture runs through these from left to right, so order matters. Drag a title bar to move one.'],
 'flow.movers':['Movers','These do not touch the picture. They move dials on the other devices. Any of them can be removed: press its title, then Delete.'],
+'presets.group':['Which presets','Shows one group, your favourites or your own. Back, Next and changing by itself then stay within it.'],
+like:['Favourite','Press the star to keep this preset among your favourites. The key is L.'],
 ears:['Follows the sound','Press to stop the sound moving anything in this preset, or on the timeline in the clip, track or film you have chosen. Movers go on. Those that wait for a drum use the tempo.'],
 hush:['Not following the sound','The sound does not move this device. Press to let it follow again. The switch is in the menu of every picture and effect.'],
 projector:['Projector','Settings for the whole show. They stay when you change preset.'],

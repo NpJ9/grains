@@ -6,22 +6,23 @@ const App = (() => {
   const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
   const src={}, phases=[0,.3,.6,0], layerPhase=new Map(), fxClock=new WeakMap();
-  const A={ patch:null, set:{...DEF}, mine:[], racks:[], current:'reel:0', src, phases, paused:calm };
+  const A={ patch:null, set:{...DEF}, mine:[], racks:[], favs:new Set(), current:'reel:0', src, phases, paused:calm };
   const env=A.env={t:20,frame:0,src,get move(){return A.set.move;},get age(){return A.set.age;},get deaf(){return !A.set.ears||!!A.patch?.deaf;},get react(){return Ear.on&&!env.deaf?A.set.react:0;},clock:f=>fxClock.has(f)?fxClock.get(f):env.t*(f.p.speed??1),phase:l=>layerPhase.get(l.id)??l.seed};
   // Live, a beat counter stands in for the timeline. Kicks and snares come from the music, or from the counter when nothing is playing.
   let beat=0, since=0; A.moverClock=i=>({loop:phases[i]||0,local:since,bs:60/A.set.bpm,trig:k=>Ear.on&&!env.deaf?Ear.trig(k):gridTrig(k,beat,60/A.set.bpm)}); A.again=()=>{ since=0; dirty=true; };
   for(let i=0;i<MOVER_MAX;i++) SOURCES['m'+(i+1)]={mover:i,name:()=>{ const m=(Cut.on?Cut.target():A.patch).movers[i]; if(m) return `${i+1} ${m.name||SHAPES[m.shape]}`; }};
 
   // ---- history and storage
-  const past=[]; let lastSaved='', dirty=true;
+  const past=[], ahead=[]; let at='', dirty=true;         // at: the step being looked at, also while its picture is still being prepared
   const pack=p=>({name:p.name,note:p.note,...isDeaf(p),layers:p.layers.map(({id,...l})=>l),fx:p.fx,movers:p.movers});
   const snap=()=>JSON.stringify([A.current,pack(A.patch)]);
-  const persist=()=>store.put({set:A.set,mine:A.mine,racks:A.racks,current:A.current,patch:pack(A.patch)});
+  const persist=()=>store.put({set:A.set,mine:A.mine,racks:A.racks,favs:[...A.favs],current:A.current,patch:pack(A.patch)});
   // On the timeline these belong to the film, not the live reel.
   A.touch=()=>{ if(Cut.on) return Cut.stir(); dirty=true; };
-  A.commit=()=>{ if(Cut.on){ persist(); return Cut.commit(); } dirty=true; const s=snap(); if(s!==lastSaved){ if(lastSaved) past.push(lastSaved); if(past.length>80) past.shift(); lastSaved=s; const u=$('undo'); if(u) u.disabled=!past.length; } persist(); };
-  A.canUndo=()=>past.length>0;
-  A.undo=()=>{ const s=past.pop(); if(!s) return UI.say('Nothing to undo'); const [cur,p]=JSON.parse(s); lastSaved=''; use(p,cur,true); };
+  A.commit=()=>{ if(Cut.on){ persist(); return Cut.commit(); } dirty=true; const s=snap(); if(s!==at){ if(at){ past.push(at); ahead.length=0; } if(past.length>80) past.shift(); at=s; } UI.turns(); persist(); };
+  A.canUndo=()=>past.length>0; A.canRedo=()=>ahead.length>0;
+  const turn=(from,to,none)=>{ const s=from.pop(); if(!s) return UI.say(none); to.push(at); at=s; const [cur,p]=JSON.parse(s); use(p,cur,true); };
+  A.undo=()=>turn(past,ahead,'Nothing to undo'); A.redo=()=>turn(ahead,past,'Nothing to redo');
 
   // ---- reels
   let fade=0, waiting=0, lastChange=performance.now();
@@ -37,8 +38,9 @@ const App = (() => {
   }
   A.show=p=>use(p,'pasted');                // something to look at that is not a reel, from the Learn tab
   A.load=k=>{ const r=find(k); if(r) return use(r,k); };
-  const list=()=>[...REELS.map((_,i)=>'reel:'+i),...A.mine.map(r=>'mine:'+r.key)];
-  A.step=d=>{ const l=list(), i=l.indexOf(A.current); return A.load(l[i<0?(d>0?0:l.length-1):(i+d+l.length)%l.length]); };
+  A.step=d=>{ const l=UI.order(), i=l.indexOf(A.current); return A.load(l[i<0?(d>0?0:l.length-1):(i+d+l.length)%l.length]); };
+  // Favourites, by what they are called inside. Something changed or shuffled has to be saved before it can be one.
+  A.like=(k=A.current)=>{ const r=/^(reel|mine):/.test(k)&&find(k); if(!r) return UI.say('Save this preset first, then it can be a favourite'); const on=!A.favs.has(k), name=k.startsWith('mine:')?A.mine.find(m=>'mine:'+m.key===k).name:r.name; on?A.favs.add(k):A.favs.delete(k); persist(); UI.liked(k); UI.say(on?`${name} is a favourite`:`${name} is no longer a favourite`); };
   const pick=a=>a[Math.random()*a.length|0], rnd=(a,b)=>a+Math.random()*(b-a);
   A.shuffle=()=>{
     const base=structuredClone(pick(REELS)), names=PICTURES(), n=pick([2,2,2,3]), got=[];
@@ -55,13 +57,13 @@ const App = (() => {
   A.save=name=>{ const p=pack(A.patch); p.name=(name||p.name).slice(0,60); p.note=name&&name!==A.patch.name?'Your preset':p.note;
     const key=Date.now().toString(36); A.mine.push({key,name:p.name,patch:structuredClone(p)}); A.patch.name=p.name; A.patch.note=p.note; A.current='mine:'+key; UI.title(p);
     A.commit(); jobs.push(['mine:'+key]); UI.draw(); UI.say(persist()?`Saved ${p.name}. It is under Presets, Yours.`:'Saved until you close this page. This browser is not keeping data.'); };
-  A.forget=key=>{ const i=A.mine.findIndex(r=>r.key===key); if(i<0) return; const [r]=A.mine.splice(i,1); persist(); UI.draw(); UI.say(`Deleted ${r.name}`); };
+  A.forget=key=>{ const i=A.mine.findIndex(r=>r.key===key); if(i<0) return; const [r]=A.mine.splice(i,1), fav=A.favs.delete('mine:'+key); persist(); UI.draw(); UI.say(`Deleted ${r.name}`,['Undo',()=>{ A.mine.splice(i,0,r); if(fav) A.favs.add('mine:'+key); persist(); UI.draw(); UI.say(`${r.name} is back`); }]); };
   // Racks you have saved: just the effects and how they are set, without anything drawn on a timeline.
   A.saveRack=(r,name)=>{ const bare=({a,...f})=>f, c=cleanRack({...bare(r),id:'',name:name||r.name,on:true,fx:r.fx.map(bare)}), i=A.racks.findIndex(q=>q.name===c.name); if(i>=0) A.racks[i]=c; else A.racks.push(c);
     jobs.push(['rack:'+c.id]); UI.draw(); UI.say(persist()?`Saved ${c.name}. It is under Racks.`:'Saved until you close this page. This browser is not keeping data.'); };
-  A.forgetRack=id=>{ const i=A.racks.findIndex(r=>r.id===id); if(i<0) return; const [r]=A.racks.splice(i,1); persist(); UI.draw(); UI.say(`Deleted ${r.name} from your racks`); };
+  A.forgetRack=id=>{ const i=A.racks.findIndex(r=>r.id===id); if(i<0) return; const [r]=A.racks.splice(i,1); persist(); UI.draw(); UI.say(`Deleted ${r.name} from your racks`,['Undo',()=>{ A.racks.splice(i,0,r); persist(); UI.draw(); UI.say(`${r.name} is back`); }]); };
   A.findRack=k=>typeof k==='number'?RACKS[k]:A.racks.find(r=>r.id===k);
-  A.copy=()=>{ const t=JSON.stringify(pack(A.patch),(k,v)=>typeof v==='number'?+v.toFixed(4):v); (navigator.clipboard?.writeText(t)??Promise.reject()).then(()=>UI.say('Settings copied'),()=>{ $('load-code').value=t; $('load-code').select(); UI.say('Copy the selected text'); }); };
+  A.copy=()=>{ const t=JSON.stringify(pack(A.patch),(k,v)=>typeof v==='number'?+v.toFixed(4):v); (navigator.clipboard?.writeText(t)??Promise.reject()).then(()=>UI.say('Settings copied'),()=>{ const c=$('load-code'); if(!c) return UI.say('Copying is not allowed here'); c.value=t; c.select(); UI.say('Copy the selected text'); }); };
   A.paste=t=>{ let o; try{ o=JSON.parse(t); }catch{} if(!Array.isArray(o?.layers)) return UI.say('That text is not a preset'); use(o,'pasted'); };
 
   // ---- live music
@@ -95,7 +97,7 @@ const App = (() => {
     if(later.length&&engine.busy()<4) engine.want(later.shift());
     if(taking){ if(!taking.shot.ready()) return; const {k,shot}=taking; taking=null; return finish(k,shot.url()); }
     if(!jobs.length||now<jobAt||fade>0) return; jobAt=now+60;
-    const first=jobs.findIndex(([k])=>slotsFor(k).length); if(first>0) jobs.unshift(...jobs.splice(first,1));       // what can be seen comes first
+    let first=-1; for(let i=0;i<jobs.length;i++){ const [e]=slotsFor(jobs[i][0]); if(!e) continue; if(first<0) first=i; const y=e.getBoundingClientRect().top; if(y>40&&y<innerHeight-40){ first=i; break; } } if(first>0) jobs.unshift(...jobs.splice(first,1));       // what can be seen comes first
     const [k]=jobs[0], scene=k.startsWith('scene:')&&k.slice(6), fx=k.startsWith('fx:')&&k.slice(3), rk=k.startsWith('rack:')&&k.slice(5), rack=rk&&A.findRack(isRackId(rk)?rk:+rk);
     const raw=rack?{...FX_SAMPLE(''),fx:[{...rack,id:'',on:true}]}:fx?FX_SAMPLE(fx):scene?{layers:[{scene,seed:40}],fx:['hal','grain'].map(id=>({id,on:true,p:{glow:.7,amt:.3}}))}:find(k);
     if(!raw) return void jobs.shift();
@@ -138,7 +140,7 @@ const App = (() => {
     if(A.paused&&!engine.all(engine.keysFor(A.patch))) dirty=true;
     UI.tickNow(); doJob(now);
   }
-  A.pause=(v=!A.paused)=>{ A.paused=v; $('play').textContent=v?'Play':'Pause'; dirty=true; };
+  A.pause=(v=!A.paused)=>{ A.paused=v; $('play').textContent=v?'Play':'Pause'; $('play').title=(v?'Play':'Pause')+' (Space)'; dirty=true; };
   A.full=()=>{ const no=()=>UI.say('Full screen is not available here'); if(document.fullscreenElement) document.exitFullscreen(); else (document.documentElement.requestFullscreen?.()??Promise.reject()).catch(no); };
 
   // ---- hands
@@ -151,13 +153,13 @@ const App = (() => {
       const t=e.target, typing=t.matches?.('input:not([type=range]),textarea');
       // After using the mouse, Tab goes between Live and the timeline, as in Ableton Live. For anyone finding their way with the keyboard alone it moves on to the next button, as everywhere.
       if(e.key==='Tab'){ if(!Timeline.byHand||typing||e.ctrlKey||e.altKey||document.querySelector('dialog[open]')) Timeline.byHand=false; else { e.preventDefault(); if(e.repeat||Cut.busy) return; return e.shiftKey?Cut.on&&Timeline.flip():Timeline.latch('tab',()=>Cut.on?Cut.close():Cut.open()); } }
-      if((e.ctrlKey||e.metaKey)&&!typing&&UI.key(e)) return e.preventDefault();
+      if((e.ctrlKey||e.metaKey)&&(!typing||t.id==='find')&&UI.key(e)) return e.preventDefault();
       if(Cut.on) return Timeline.key(e,typing);
-      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!typing){ e.preventDefault(); return A.undo(); }
+      if((e.ctrlKey||e.metaKey)&&!e.altKey&&/^[zy]$/i.test(e.key)&&!typing){ e.preventDefault(); return e.shiftKey||/y/i.test(e.key)?A.redo():A.undo(); }
       if(typing||e.ctrlKey||e.metaKey||e.altKey) return;
-      if(e.key===' '&&t.tagName!=='BUTTON'){ e.preventDefault(); return A.pause(); }
-      if(t.type==='range'&&e.key.startsWith('Arrow')) return;
-      const k={arrowleft:()=>A.step(-1),arrowright:()=>A.step(1),s:A.shuffle,f:A.full,c:()=>UI.toggle(),h:()=>UI.toggle(),t:A.tap,m:()=>UI.music(),q:()=>UI.swap(),'?':()=>Learn.open('start')}[e.key.toLowerCase()];
+      if(e.key===' '&&t.tagName!=='BUTTON'&&(t.tagName!=='SELECT'||Timeline.byHand)){ e.preventDefault(); return A.pause(); }
+      if(t.type==='range'&&e.key.startsWith('Arrow')||t.tagName==='SELECT') return;
+      const k={arrowleft:()=>A.step(-1),arrowright:()=>A.step(1),s:A.shuffle,f:A.full,c:()=>UI.toggle(),h:()=>UI.toggle(),t:A.tap,m:()=>UI.music(),q:()=>UI.swap(),l:()=>A.like(t.dataset?.k),'?':()=>Learn.open('start')}[e.key.toLowerCase()];
       if(k&&!(e.repeat&&e.key.length===1)){ e.preventDefault(); k(); }
     });
     addEventListener('resize',()=>A.resize()); new ResizeObserver(()=>A.resize()).observe(cv);
@@ -173,6 +175,7 @@ const App = (() => {
     if(![12,18,24,30,60].includes(A.set.fps)) A.set.fps=24; A.set.bpm=clamp(A.set.bpm,30,300);
     A.mine=(Array.isArray(s.mine)?s.mine:[]).filter(r=>r&&r.key&&r.patch).map(r=>({key:String(r.key),name:String(r.name||'Untitled preset').slice(0,60),patch:r.patch}));
     A.racks=(Array.isArray(s.racks)?s.racks:[]).slice(0,200).map(cleanRack);
+    A.favs=new Set((Array.isArray(s.favs)?s.favs:[]).filter(k=>typeof k==='string'&&find(k)));
     UI.init(); Timeline.init(); Splash.init(); Midi.init(); hands();
     try{ engine=A.engine=new Engine(cv); }catch{ $('reelNote').textContent='This browser has no WebGL 2, which the film needs. Try a current Chrome, Edge, Firefox or Safari.'; $('bar').querySelector('nav').hidden=true; return; }
     for(let i=0;i<70;i++) Ear.tick(1/24,.5,1); engine.listen(Ear.data);
@@ -194,6 +197,6 @@ const App = (() => {
 })();
 {
   const hot=window.claude?.hot;
-  hot?.snapshot?.(()=>({set:App.set,mine:App.mine,racks:App.racks,current:App.current,patch:App.patch,ui:UI.state}));
+  hot?.snapshot?.(()=>({set:App.set,mine:App.mine,racks:App.racks,favs:[...App.favs],current:App.current,patch:App.patch,ui:UI.state}));
   if(hot?.ready) hot.ready(d=>App.start(d||{})); else App.start(hot?.data||{});
 }

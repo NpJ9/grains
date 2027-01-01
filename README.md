@@ -28,7 +28,13 @@ Slow vintage film visuals for the browser that can follow live music, with a tim
 Any name can be typed in, and any logo can set it: `lay` in `logos.js` puts the lettering together from `letters.js`. The title of the window changes with it. Out of the box it is Heliochrome, with the logo `slices` and the opening `oil`.
 An opening is an ordinary picture (`SPLASHES` in `splash.js`) drawn by the same engine and effects as the film, with the logo as its file. It is compiled only when it is chosen. The choice is kept in `localStorage` as `grains.look`.
 
-**Speed:** the picture lowers its detail when the computer cannot keep up and raises it again afterwards (`Detail` in `engine.js`). Clips on the timeline are kept from one drawing to the next (`made` in `timeline.js`), and choosing one moves only the highlight (`mark`).
+**Finding presets:** search by name, note or group; `Also in` says what else there is. The list beside it shows one group, your favourites or your own, and Back, Next and changing by itself then stay within it (`order` in `ui.js`, which also sets the order). The star, or L, keeps a favourite (`favs`, by key, such as `reel:12` or `mine:key`).
+
+**Without a mouse:** everything works from the keyboard. The first Tab stops skip to the browser, the timeline or the devices. In the browser, Down goes from the search into the results; on the timeline each row is one Tab stop, and Alt with the arrows goes from clip to clip (`stops` and `hop` in `timeline.js`). Windows high contrast, stronger contrast, less motion and touch screens have their own rules at the end of `style.css`. Give every new button a name, a place a finger can hit (24 pixels at least) and a visible focus.
+
+**Speed:** the picture lowers its detail when the computer cannot keep up and raises it again afterwards (`Detail` in `engine.js`). Clips and rows on the timeline are kept from one drawing to the next (`made` and `kept` in `timeline.js`), and choosing a clip moves only the highlight (`mark`). Anything new written on a row must be part of what `row` compares.
+The film is written down clip by clip (`pack` in `cut.js`), and a clip is written again only when it has changed. Steps of undo share what they have in common, and `files.js` uses the same pieces to tell whether there is anything to save.
+In a shader, skip what cannot be seen before working it out: a light that is off, a scratch too far away to reach this pixel.
 Avoid reading sizes or scroll positions right after changing the page; it makes the browser lay everything out again.
 
 **Add a picture or effect:** add one entry to `SCENES` or `EFFECTS`. The strip and the panel build themselves from those lists.

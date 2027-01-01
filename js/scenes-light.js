@@ -42,11 +42,11 @@ vec3 road(vec2 p,float t,float px){
   vec3 c=vec3(0);float bend=.35*sin(t*.045)+.2*sin(t*.071+2.);
   for(int i=0;i<15;i++){
     float k=float(i),z=fract(k/15.-t*.055);z=.035+z*z;float f=smoothstep(1.03,.6,z)*mix(.22,1.,smoothstep(.04,.30,z)),x0=bend*z*z*1.4,r=(.010+.045*A)*(.35+.050/z);
-    if(z<.75){c+=L1(p,vec2(x0+.115/z,.095/z+.03),r,vec3(1.,.47,.13),px)*f;c+=L1(p,vec2(x0-.135/z,.095/z+.03),r,vec3(1.,.47,.13),px)*f;}
+    if(z<.75&&f>0.){c+=L1(p,vec2(x0+.115/z,.095/z+.03),r,vec3(1.,.47,.13),px)*f;c+=L1(p,vec2(x0-.135/z,.095/z+.03),r,vec3(1.,.47,.13),px)*f;}
     float q=fract(k*.381+t*.11);q=1.02-q;q=.03+q*q;float on=step(h1(k+floor(k*.381+t*.11)*7.),B*1.1),g=smoothstep(1.,.5,q)*on*mix(.10,1.,smoothstep(.03,.28,q)),y=-.030/q+.02,bx=bend*q*q*1.4;
-    vec3 w=vec3(1.,.90,.72);c+=(L1(p,vec2(bx-.050/q,y),r*.9,w,px)+L1(p,vec2(bx-.070/q,y),r*.9,w,px))*g*1.3;
+    vec3 w=vec3(1.,.90,.72);if(g>0.)c+=(L1(p,vec2(bx-.050/q,y),r*.9,w,px)+L1(p,vec2(bx-.070/q,y),r*.9,w,px))*g*1.3;
     float s=fract(k*.27+t*.021);s=.05+s*s*.8;float o2=step(h1(k*3.+floor(k*.27+t*.021)*5.),B);y=-.032/s+.02;bx=bend*s*s*1.4;
-    vec3 rd=vec3(1.,.05,.03);c+=(L1(p,vec2(bx+.030/s,y),r*.8,rd,px)+L1(p,vec2(bx+.052/s,y),r*.8,rd,px))*o2*smoothstep(.85,.5,s)*mix(.2,1.,smoothstep(.05,.25,s));
+    vec3 rd=vec3(1.,.05,.03);if(o2>0.&&s<.85)c+=(L1(p,vec2(bx+.030/s,y),r*.8,rd,px)+L1(p,vec2(bx+.052/s,y),r*.8,rd,px))*o2*smoothstep(.85,.5,s)*mix(.2,1.,smoothstep(.05,.25,s));
   }
   return c;}
 vec3 scene(vec2 p,float t,float px){

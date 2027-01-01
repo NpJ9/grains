@@ -95,27 +95,39 @@ const Timeline = (() => {
     waves.set(c.id,{key,cv}); return cv;
   }
   const lines=()=>{ let g=grid()*ppb; while(g<6) g*=2; return g; };
-  const lane=(attrs,...kids)=>el('div',{class:'lane',style:`width:${X(width())};--beat:${lines()}px;--bar:${ppb*Math.max(F().bar,grid())}px`,...attrs},kids.flat());
+  const laneStyle=()=>`width:${X(width())};--beat:${lines()}px;--bar:${ppb*Math.max(F().bar,grid())}px`, lane=(attrs,...kids)=>el('div',{class:'lane',style:laneStyle(),...attrs},kids.flat());
   const head=(on,...kids)=>el('div',{class:'head'+(on?' on':'')},kids.flat());
   // While something is being dragged only the lanes change, so only they are drawn again.
   function curves(drawing){ if(!Cut.on||$('dock').hidden) return; Lanes.refresh(drawing===true); size(); }
   // The arrow that makes a row thin or opens it again. Alt-click does it to all of them.
   const arrow=(id,on,name,go,all)=>el('button',{class:'arrow',id,'aria-expanded':String(on),'aria-label':(on?'Fold ':'Unfold ')+name,'data-i':all?'row.fold':'lane.thin',onclick:e=>all&&e.altKey?Lanes.thinAll():go()},svg(12,on?'M2.5 6.5L6 10l3.5-3.5':'M4 4.5L7.5 8 4 11.5'));
-  const rowArrow=(id,name)=>arrow('fr-'+id,!Lanes.isThin(id),name,()=>Lanes.thin([id],!Lanes.isThin(id)),true), slim=id=>Lanes.isThin(id)?' thin':'', tall=id=>F().heights?.[id]?`--h:${F().heights[id]}px`:undefined, edge=id=>Lanes.isThin(id)?null:el('i',{class:'rsz','data-h':id,'data-i':'row.height'});
+  const rowArrow=(id,name)=>arrow('fr-'+id,!Lanes.isThin(id),name,()=>Lanes.thin([id],!Lanes.isThin(id)),true), slim=id=>Lanes.isThin(id)?' thin':'', edge=id=>Lanes.isThin(id)?null:el('i',{class:'rsz','data-h':id,'data-i':'row.height'});
   const autoBtn=t=>{ const id=t?.id||'film', on=Lanes.isOpen(t)&&!Lanes.isThin(id); return el('button',{class:'au'+(Lanes.marked(t)?' has':''),id:'au-'+id,'aria-expanded':String(on),'aria-label':`Automation for ${t?t.name:'the whole film'}`,title:'Automation',onclick:()=>Lanes.toggle(t)},svg(16,ICON.auto)); };
+  // Puts these inside the box in this order, and leaves alone whatever is there already.
+  function settle(box,want){ const kids=want.filter(Boolean), stay=new Set(kids); for(const e of [...box.childNodes]) if(!stay.has(e)) e.remove(); let at=box.firstChild; for(const k of kids){ if(k===at) at=at.nextSibling; else box.insertBefore(k,at); } }
+  // Rows are kept the same way as clips, and only made again when something written on them changes.
+  const kept=new Map();
+  function row(id,says,make,on,kids){
+    const t=id==='film'?null:says[0], now=[...says,Lanes.isThin(id),id!=='sound'&&Lanes.isOpen(t),id!=='sound'&&Lanes.marked(t)]; let had=kept.get(id); if(!had||had.now.some((x,i)=>x!==now[i])) kept.set(id,had={e:make(),now});
+    const e=had.e, h=F().heights?.[id], lane=e.lastChild; h?e.style.setProperty('--h',h+'px'):e.style.removeProperty('--h'); e.firstChild.classList.toggle('on',on); e.querySelector('button.tname')?.setAttribute('aria-pressed',on);
+    lane.className='lane'; lane.style.cssText=laneStyle(); settle(lane,kids); return e;
+  }
+  // Tab goes to one clip on each row, the chosen one or the first. Alt and the arrow keys go on from there.
+  function stops(){ const now=Cut.cur().clip; for(const t of [...F().tracks,F().sound]){ const first=t.clips.includes(now)?now:t.clips.reduce((a,c)=>!a||c.start<a.start?c:a,null); for(const c of t.clips){ const m=made.get(c.id), v=c===first?0:-1; if(m&&m.e.tabIndex!==v) m.e.tabIndex=v; } } }
   function draw(){
     if(!Cut.on) return; const f=F(), r=Cut.cur(), focus=document.activeElement?.id, x=scroller.scrollLeft, y=scroller.scrollTop;
     const live=new Set(allClips(f).map(c=>c.id)); for(const k of made.keys()) if(!live.has(k)){ made.delete(k); waves.delete(k); }
-    const rows=f.tracks.map((t,i)=>el('div',{class:'rowt'+(lit(f).includes(t)?'':' off')+slim(t.id),id:'row-'+t.id,style:tall(t.id)},
-      head(r.track===t&&r.kind==='track',rowArrow(t.id,t.name),Midi.tag(el('button',{class:'sw',id:'sw-'+t.id,role:'switch','aria-checked':String(t.on),'aria-label':`Show ${t.name}`,'data-n':i<8?i+1:'','data-i':i<8?'row.on':undefined,onclick:()=>{ t.on=!t.on; Cut.commit(); }}),t,'on'),
-        el('button',{class:'tname',id:'tn-'+t.id,'aria-pressed':String(r.track===t&&r.kind==='track'),onclick:e=>e.detail===2?nameIt('track',t.id):choose('track',t.id)},t.name),t.solo?el('button',{class:'solo',id:'so-'+t.id,title:'Solo off (S)','aria-label':`Stop soloing ${t.name}`,onclick:()=>{ delete t.solo; Cut.commit(); }},'Solo'):null,autoBtn(t),edge(t.id)),
-      lane({'data-track':t.id},t.clips.slice().sort((a,b)=>a.start-b.start).map(c=>clipEl(c,'clip')),t.clips.length||f.tracks.some(t=>t.clips.length)?null:el('em',{},'Drag a preset, picture or file here'))));
-    const s=el('div',{class:'rowt sound'+(f.sound.on?'':' off')+slim('sound'),id:'row-sound',style:tall('sound')},head(false,rowArrow('sound','the sound'),el('button',{class:'sw',id:'sw-sound',role:'switch','aria-checked':String(f.sound.on),'aria-label':'Play the sound',onclick:()=>{ f.sound.on=!f.sound.on; Cut.commit(); }}),el('span',{class:'tname'},'Sound'),edge('sound')),
-      lane({'data-sound':1},f.sound.clips.map(c=>clipEl(c,'sound')),f.sound.clips.length?null:el('em',{},'Drop a song here and the film follows it')));
-    const m=el('div',{class:'rowt whole'+slim('film'),id:'row-film'},head(r.kind==='film',rowArrow('film','the whole film'),el('button',{class:'tname',id:'tn-film','aria-pressed':String(r.kind==='film'),onclick:()=>choose('film')},'Whole film'),autoBtn(null)),lane({'data-film':1},el('em',{},'Effects here cover everything')));
+    const on=new Set(lit(f)), none=!f.tracks.some(t=>t.clips.length), rows=f.tracks.map((t,i)=>row(t.id,[t,t.name,t.on,t.solo,on.has(t),i<8&&i],()=>el('div',{class:'rowt'+(on.has(t)?'':' off')+slim(t.id),id:'row-'+t.id},
+      head(false,rowArrow(t.id,t.name),Midi.tag(el('button',{class:'sw',id:'sw-'+t.id,role:'switch','aria-checked':String(t.on),'aria-label':`Show ${t.name}`,'data-n':i<8?i+1:'','data-i':i<8?'row.on':undefined,onclick:()=>{ t.on=!t.on; Cut.commit(); }}),t,'on'),
+        el('button',{class:'tname',id:'tn-'+t.id,'aria-pressed':'false',onclick:e=>e.detail===2?nameIt('track',t.id):choose('track',t.id)},t.name),t.solo?el('button',{class:'solo',id:'so-'+t.id,title:'Solo off (S)','aria-label':`Stop soloing ${t.name}`,onclick:()=>{ delete t.solo; Cut.commit(); }},'Solo'):null,autoBtn(t),edge(t.id)),
+      el('div',{'data-track':t.id})),r.track===t&&r.kind==='track',[...t.clips.slice().sort((a,b)=>a.start-b.start).map(c=>clipEl(c,'clip')),none&&el('em',{},'Drag a preset, picture or file here')]));
+    const s=row('sound',[f.sound,f.sound.on],()=>el('div',{class:'rowt sound'+(f.sound.on?'':' off')+slim('sound'),id:'row-sound'},head(false,rowArrow('sound','the sound'),el('button',{class:'sw',id:'sw-sound',role:'switch','aria-checked':String(f.sound.on),'aria-label':'Play the sound',onclick:()=>{ f.sound.on=!f.sound.on; Cut.commit(); }}),el('span',{class:'tname'},'Sound'),edge('sound')),
+      el('div',{'data-sound':1})),false,[...f.sound.clips.slice().sort((a,b)=>a.start-b.start).map(c=>clipEl(c,'sound')),!f.sound.clips.length&&el('em',{},'Drop a song here and the film follows it')]);
+    const m=row('film',[f],()=>el('div',{class:'rowt whole'+slim('film'),id:'row-film'},head(false,rowArrow('film','the whole film'),el('button',{class:'tname',id:'tn-film','aria-pressed':'false',onclick:()=>choose('film')},'Whole film'),autoBtn(null)),el('div',{'data-film':1})),r.kind==='film',[el('em',{},'Effects here cover everything')]);
+    for(const k of kept.keys()) if(k!=='sound'&&k!=='film'&&!f.tracks.some(t=>t.id===k)) kept.delete(k); stops();
     const L=f.loop, brace=L.b>L.a?el('div',{id:'brace','data-i':'brace',class:(L.on?'on':'')+(braced?' chosen':''),style:`left:${X(L.a)};width:${X(L.b-L.a)}`},el('b',{class:'braceL'}),el('b',{class:'braceR'})):null;
-    inner.replaceChildren(el('div',{class:'rowt'+(Marks.list.length?' flagged':''),id:'ruler'},head(false,el('button',{class:'tname',id:'add-track',disabled:f.tracks.length>=16,onclick:()=>{ const t=Cut.newTrack(); Cut.select('track',t.id); Cut.commit(); UI.draw(); }},'Add a track'),
-      Midi.tag(el('button',{class:'tool2',id:'add-mark','aria-label':'Add a marker','data-i':'marker.add',onclick:()=>Marks.add()},svg(16,ICON.flag)),'do','mark'),el('button',{class:'tool2',id:'tl-fold','aria-label':Lanes.allThin()?'Unfold every row':'Fold every row','data-i':'row.foldall',onclick:()=>Lanes.thinAll()},svg(16,ICON.folds))),el('div',{class:'lane',id:'rlane',style:`width:${X(width())}`},el('canvas',{id:'rcv'}),brace,Marks.flags(),el('div',{id:'mark'}))),...rows,s,m,Marks.lines(),el('div',{id:'phead'}));
+    settle(inner,[el('div',{class:'rowt'+(Marks.list.length?' flagged':''),id:'ruler'},head(false,el('button',{class:'tname',id:'add-track',disabled:f.tracks.length>=16,onclick:()=>{ const t=Cut.newTrack(); Cut.select('track',t.id); Cut.commit(); UI.draw(); }},'Add a track'),
+      Midi.tag(el('button',{class:'tool2',id:'add-mark','aria-label':'Add a marker','data-i':'marker.add',onclick:()=>Marks.add()},svg(16,ICON.flag)),'do','mark'),el('button',{class:'tool2',id:'tl-fold','aria-label':Lanes.allThin()?'Unfold every row':'Fold every row','data-i':'row.foldall',onclick:()=>Lanes.thinAll()},svg(16,ICON.folds))),el('div',{class:'lane',id:'rlane',style:`width:${X(width())}`},el('canvas',{id:'rcv'}),brace,Marks.flags(),el('div',{id:'mark'}))),...rows,s,m,...[Marks.lines()].flat(),$('phead')||el('div',{id:'phead'})]);
     curves(true); scroller.scrollLeft=x; scroller.scrollTop=y; if(focus&&$(focus)!==document.activeElement&&inner.contains($(focus))) $(focus).focus({preventScroll:true}); ruler(); state(); Midi.paint();
   }
   function size(){ inner.style.width=HEAD()+width()*ppb+'px'; inner.style.setProperty('--head',HEAD()+'px'); }
@@ -136,7 +148,7 @@ const Timeline = (() => {
     if(rows.some(q=>!q[0])||inner.querySelectorAll('.rowt[id^=row-]').length!==f.tracks.length+2||allClips(f).some(c=>!made.get(c.id)?.e.isConnected)) return false;
     for(const [row,name,on] of rows){ row.firstChild.classList.toggle('on',on); name.setAttribute('aria-pressed',on); }
     for(const [id,m] of made){ const on=r.clip?.id===id; if(m.e.classList.contains('on')!==on){ m.e.classList.toggle('on',on); m.e.setAttribute('aria-pressed',on); } }
-    state(); return true;
+    stops(); state(); return true;
   }
   // Follows the pointer until it is let go. With roll, holding it at an edge of the timeline moves the view along.
   function hold(move,up,roll){ let last=null, first=null, raf=0; const near=(x,a,b)=>x<a+26?(x-a-26)/26:x>b-26?(x-b+26)/26:0;
@@ -256,6 +268,11 @@ const Timeline = (() => {
   // From a clip to its track and back, as between Live's two views.
   function flip(to){ const r=Cut.cur(), t=r.track||F().tracks.find(t=>t.clips.some(c=>c.id===who.clip))||F().tracks.at(-1); if(Devices.shut) Devices.toggle(false); if((to||(r.kind==='clip'?'track':'clip'))==='track') return choose('track',t.id);
     const c=t.clips.find(c=>c.id===who.clip)||t.clips.find(c=>Cut.mark>=c.start&&Cut.mark<c.start+c.len)||t.clips[0]; c?choose('clip',c.id):UI.say('There is no clip on this track yet'); }
+  // Alt and the arrow keys go from clip to clip: along a track, or to the nearest one on the next.
+  function hop(d,up){ const r=Cut.cur(), rows=[...F().tracks,F().sound].filter(t=>t.clips.length), from=r.kind==='sound'||Area.here==='sound'?F().sound:r.track||F().tracks[0], sorted=t=>t.clips.slice().sort((a,b)=>a.start-b.start), at=r.clip?.start??Cut.mark; let c;
+    if(up){ const all=[...F().tracks,F().sound]; let i=all.indexOf(from)+d; while(all[i]&&!all[i].clips.length) i+=d; c=all[i]&&sorted(all[i]).reduce((a,b)=>Math.abs(b.start-at)<Math.abs(a.start-at)?b:a); }
+    else { const L=sorted(from), i=L.indexOf(r.clip); c=i>=0?L[i+d]:d>0?L.find(c=>c.start>=at-.01):L.findLast(c=>c.start<=at+.01); }
+    if(!rows.length) return UI.say('There are no clips yet'); if(!c) return; choose(F().sound.clips.includes(c)?'sound':'clip',c.id); show(c.start); $('k-'+c.id)?.focus({preventScroll:true}); $('k-'+c.id)?.scrollIntoView({block:'nearest',inline:'nearest'}); }
   function followOn(){ follow=!follow||loose; loose=false; UI.say(follow?'The view follows the playhead':'The view stays where it is'); }
   const toEnd=()=>{ if(Cut.playing) return Cut.play(false); const w=Area.bounds; if(!w) return Cut.play(); Cut.place(w.a); Cut.play(true,false,w.b); };
   const flick=n=>()=>{ const t=F().tracks[n]; if(!t) return UI.say(`There is no track ${n+1}`); t.on=!t.on; Cut.commit(); UI.say(`${t.name} ${t.on?'on':'off'}`); };
@@ -274,7 +291,7 @@ const Timeline = (() => {
     ' m':()=>Marks.add(),'c arrowleft':()=>Marks.step(-1),'c arrowright':()=>Marks.step(1),' z':()=>latch('z',Area.zoom,Area.unzoom),' x':Area.unzoom,' s':()=>latch('s',Area.solo),' 0':Area.mute,' l':()=>loop(),' f':()=>full(),' q':()=>UI.swap(),
     ' home':()=>goTo(0),' end':()=>goTo(filmEnd(F())),'cs f':followOn,'as f':followOn,' +':()=>zoom(1.4),' =':()=>zoom(1.4),' -':()=>zoom(1/1.4),
     ' escape':()=>{ if(Marks.drop()) draw(); else if(Lanes.point) Lanes.unpick(); else if(Area.area){ Area.at(Area.here); } else choose('film'); },
-    ' arrowleft':()=>side(-1),' arrowright':()=>side(1),'s arrowleft':()=>Area.nudge(-grid(),true),'s arrowright':()=>Area.nudge(grid(),true),' arrowup':()=>Area.step(-1),' arrowdown':()=>Area.step(1),
+    ' arrowleft':()=>side(-1),' arrowright':()=>side(1),'s arrowleft':()=>Area.nudge(-grid(),true),'s arrowright':()=>Area.nudge(grid(),true),'a arrowleft':()=>hop(-1),'a arrowright':()=>hop(1),'a arrowup':()=>hop(-1,true),'a arrowdown':()=>hop(1,true),' arrowup':()=>Area.step(-1),' arrowdown':()=>Area.step(1),
     'cs  ':()=>Cut.place(Cut.T),'c  ':toEnd,' f12':()=>flip(),'ca 3':()=>flip('clip'),'ca 4':()=>flip('track'),
   };
   for(let n=1;n<9;n++) if(window.grainsDesktop||n!==5) KEYS[' f'+n]=()=>latch('f'+n,flick(n-1));        // in a browser F5 loads the page again
@@ -301,7 +318,7 @@ const Timeline = (() => {
     ['Find your way'],['Tab','Between Live and the timeline'],...(Desktop?[['Shift Tab, F12','Between a clip and its track']]:[['Shift Tab','Between a clip and its track']]),['Ctrl F','Search the browser. Arrows choose, Enter adds'],['Ctrl Alt B','Show or hide the browser'],['Ctrl Alt L','Show or hide the devices'],['Q','Swap the preset in a clip'],['Ctrl ,','Settings'],['F11','Full window'],['F','The picture alone, full screen'],
     ['Play'],['Space','Play from the cursor, or stop'],['Shift Space','Carry on from where it stopped'],['Ctrl Space','Play what is highlighted'],['Home, End','The start and the end'],['F9 or R','Record what you turn'],['F10','Back to the automation'],['Ctrl Shift F','Follow the playhead'],['Ctrl L','Loop what is highlighted'],['Ctrl F10, F11','Loop starts or ends at the cursor'],['Ctrl M','Link knobs and pads'],
     ['Look around'],['Drag the ruler','Down or up zooms, sideways moves along'],['Ctrl Alt drag','Move the view about'],['Ctrl wheel, + and -','Zoom'],['Z, X','Zoom to what is highlighted, and back'],['W, H','Fit the width or the height, and back'],['Alt + and -, Alt wheel','Taller or lower tracks'],['Ctrl 1, 2','Finer or coarser grid'],['Ctrl 3, 4, 5','Triplets, snap, fixed grid'],
-    ['Clips'],['Ctrl X, C, V','Cut, copy, paste'],['Ctrl D','Duplicate'],['Delete','Delete what is highlighted'],['Ctrl E','Split'],['Ctrl J','Join pieces of one clip'],['Ctrl Shift J','Crop to what is highlighted'],['Ctrl R','Rename. Tab goes on to the next'],['0','Turn a clip off'],['Ctrl Alt F','Fade in and out'],['Ctrl A','Highlight everything'],['Left, right','Nudge, with Shift to highlight more'],['Ctrl drag','Copy a clip'],['Shift Alt drag','Move what is inside a clip'],['Alt while dragging','Ignore the grid'],
+    ['Clips'],['Ctrl X, C, V','Cut, copy, paste'],['Ctrl D','Duplicate'],['Delete','Delete what is highlighted'],['Ctrl E','Split'],['Ctrl J','Join pieces of one clip'],['Ctrl Shift J','Crop to what is highlighted'],['Ctrl R','Rename. Tab goes on to the next'],['0','Turn a clip off'],['Ctrl Alt F','Fade in and out'],['Ctrl A','Highlight everything'],['Left, right','Nudge, with Shift to highlight more'],['Alt and arrows','Go from clip to clip, and track to track'],['Ctrl drag','Copy a clip'],['Shift Alt drag','Move what is inside a clip'],['Alt while dragging','Ignore the grid'],
     ['Tracks'],['Ctrl T','Add a track'],['F1 to F8','Tracks on or off'],['S','Solo a track'],['U','Fold or unfold a track'],['Alt U','Fold or unfold every track'],['Ctrl G','Group effects into a rack'],['Ctrl Shift G','Take a rack apart'],
     ['Automation'],['A','Show automation'],['Shift A','Automation for one track'],['B','Draw mode'],['Click a line','Add a point. Drag to place it'],['Double-click a point','Take it away, or choose it and press Delete'],['Alt drag a line','Bend it. Alt double-click straightens it'],['Ctrl drag a line','Move the stretch between two points'],['Shift while dragging','One direction only, and finer'],['Ctrl Delete','Clear a lane'],
     ['Time and markers'],['Ctrl Shift D','Duplicate time on every track'],['Ctrl Shift Delete','Delete time on every track'],['Ctrl I','Add empty time'],['M','Add a marker at the cursor, or as it plays'],['Ctrl left, right','Go to the last or next marker'],

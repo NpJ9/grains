@@ -190,21 +190,25 @@ const Cut = (() => {
   }
 
   // ---- changes, undo and keeping
-  const past=[], ahead=[]; let last='', saveT;
-  const pack=()=>JSON.stringify(film,(k,v)=>typeof v==='number'?Math.round(v*1e5)/1e5:v);
+  // The film is written down in pages, one for each clip, and a clip is only written again when it has changed. Steps of undo share the pages they have in common.
+  const past=[], ahead=[], written=new WeakMap(); let last=null, lastText=['',''], saveT;
+  const near5=(k,v)=>typeof v==='number'?Math.round(v*1e5)/1e5:v, page=c=>{ const raw=JSON.stringify(c), had=written.get(c); if(had?.raw===raw) return had.text; const text=JSON.stringify(c,near5); written.set(c,{raw,text}); return text; };
+  const pack=()=>({head:JSON.stringify({...film,tracks:film.tracks.map(t=>({...t,clips:[]}))},near5),rows:film.tracks.map(t=>t.clips.map(page))}), textOf=p=>bindPages(p.head,p.rows);
+  const alike=(a,b)=>a===b||!!a&&!!b&&a.head===b.head&&a.rows.length===b.rows.length&&a.rows.every((r,i)=>r.length===b.rows[i].length&&r.every((s,j)=>s===b.rows[i][j]));
+  const stamp=()=>{ if(!last) return ''; if(lastText[0]!==last) lastText=[last,textOf(last)]; return lastText[1]; };
   function sense(){ reacting=film.sound.on&&Sound.heard(film)?film.react:0; soundSig=JSON.stringify([film.sound,film.sound.clips.map(c=>Sound.has(c.file))]); now_=null; dirty=stale=true; rev++; }
-  const keep=()=>{ clearTimeout(saveT); saveT=setTimeout(()=>{ Vault.put('film','now',last); Vault.put('film','about',{when:Date.now(),poster:poster()}); if(Date.now()-shelvedAt>6e5) shelve(); },400); };
+  const keep=()=>{ clearTimeout(saveT); saveT=setTimeout(()=>{ Vault.put('film','now',stamp()); Vault.put('film','about',{when:Date.now(),poster:poster()}); if(Date.now()-shelvedAt>6e5) shelve(); },400); };
   // Earlier versions: the film as it was every ten minutes while it changes, and whenever another takes its place.
   let shelvedAt=Date.now(), shelved=''; const poster=()=>film.tracks.toReversed().flatMap(t=>t.clips).map(c=>pics.get(c.id)?.url).find(Boolean)||'';
   const versions=async()=>{ const v=await Vault.get('film','versions'); return Array.isArray(v)?v:[]; };
-  async function shelve(){ shelvedAt=Date.now(); if(!film||last===shelved||!filmEnd(film)) return; shelved=last; const v={when:Date.now(),name:film.name,film:last}; await Vault.put('film','versions',[v,...(await versions()).filter(q=>q.film!==v.film)].slice(0,6)); }
+  async function shelve(){ shelvedAt=Date.now(); const was=stamp(); if(!film||was===shelved||!filmEnd(film)) return; shelved=was; const v={when:Date.now(),name:film.name,film:was}; await Vault.put('film','versions',[v,...(await versions()).filter(q=>q.film!==v.film)].slice(0,6)); }
   // What was being worked on last time, before the timeline has been opened: {name, when, poster}, or nothing.
   async function peek(){ try{ const f=film||JSON.parse(await Vault.get('film','now')), a=await Vault.get('film','about'); return f&&filmEnd(film||cleanFilm(f))>0?{name:Files.called()||f.name,when:a?.when,poster:film&&poster()||a?.poster}:null; }catch{ return null; } }
-  function commit(){ if(Rec.on){ sense(); return Timeline.draw(); } const s=pack(), was=soundSig; sense(); if(s!==last){ if(last) past.push(last); if(past.length>120) past.shift(); ahead.length=0; last=s; keep(); if(playing&&was!==soundSig) sound(); } Timeline.draw(); }
+  function commit(){ if(Rec.on){ sense(); return Timeline.draw(); } const s=pack(), was=soundSig; sense(); if(!alike(s,last)){ if(last) past.push(last); if(past.length>120) past.shift(); ahead.length=0; last=s; keep(); if(playing&&was!==soundSig) sound(); } Timeline.draw(); }
   const touch=()=>{ sense(); Timeline.curves(); };
   let stirred=0; const stir=()=>{ if(!playing) return touch(); sense(); const t=performance.now(); if(t-stirred>150){ stirred=t; Timeline.curves(); } };       // the same while playing, when drawing the lanes at every turn of a dial would hold up the film
-  function view(f){ if(Rec.on){ f(); return Timeline.draw(); } if(pack()!==last) commit(); f(); last=pack(); keep(); Timeline.draw(); }        // changes how the film is laid out on the screen: kept with it, but nothing to undo
-  function back(s,to){ if(!s) return false; to.push(last); const f=film; film=cleanFilm(JSON.parse(s)); for(const k of ['folded','heights']) if(f[k]) film[k]=f[k]; else delete film[k]; last=pack(); if(f.bpm!==film.bpm){ T*=film.bpm/f.bpm; mark*=film.bpm/f.bpm; } HELD.clear(); sense(); keep(); if(playing) sound(); resize(); Timeline.draw(); UI.draw(); return true; }
+  function view(f){ if(Rec.on){ f(); return Timeline.draw(); } if(!alike(pack(),last)) commit(); f(); last=pack(); keep(); Timeline.draw(); }        // changes how the film is laid out on the screen: kept with it, but nothing to undo
+  function back(s,to){ if(!s) return false; to.push(last); const f=film; film=cleanFilm(JSON.parse(textOf(s))); for(const k of ['folded','heights']) if(f[k]) film[k]=f[k]; else delete film[k]; last=pack(); if(f.bpm!==film.bpm){ T*=film.bpm/f.bpm; mark*=film.bpm/f.bpm; } HELD.clear(); sense(); keep(); if(playing) sound(); resize(); Timeline.draw(); UI.draw(); return true; }
   const undo=()=>{ Rec.stop(); return back(past.pop(),ahead)||UI.say('Nothing to undo'); }, redo=()=>{ Rec.stop(); return back(ahead.pop(),past)||UI.say('Nothing to redo'); };
 
   // ---- curves drawn on the timeline
@@ -311,7 +315,7 @@ const Cut = (() => {
 
   // ---- a film as one file: a line of text, then the length of the description, the description, and the files
   const MAGIC='GRAINSFILM1\n';
-  function bundle(){ Rec.stop(); const inside=film.files.filter(f=>files.has(f.id)).map(f=>({id:f.id,size:files.get(f.id).blob.size,type:files.get(f.id).blob.type})); const head=new TextEncoder().encode(JSON.stringify({film:JSON.parse(pack()),inside}));
+  function bundle(){ Rec.stop(); const inside=film.files.filter(f=>files.has(f.id)).map(f=>({id:f.id,size:files.get(f.id).blob.size,type:files.get(f.id).blob.type})); const head=new TextEncoder().encode(JSON.stringify({film:JSON.parse(textOf(pack())),inside}));
     return new Blob([MAGIC,new Uint32Array([head.length]),head,...inside.map(f=>files.get(f.id).blob)],{type:'application/octet-stream'}); }
   async function unbundle(blob){
     let film_, inside, at; try{
@@ -321,7 +325,7 @@ const Cut = (() => {
     const s=await swap(film_); UI.say(`Opened ${film.name}`); return s;
   }
   // Replaces the film. Resolves to the film as it was opened, once its files are in.
-  async function swap(x){ await shelve(); play(false); [...slots.keys()].forEach(freeSlot); film=cleanFilm(x); sel={kind:'film'}; T=mark=0; Area.clear(); sense(); commit(); resize(); UI.draw(); const s=last; await fetchFiles(); return s; }
+  async function swap(x){ await shelve(); play(false); [...slots.keys()].forEach(freeSlot); film=cleanFilm(x); sel={kind:'film'}; T=mark=0; Area.clear(); sense(); commit(); resize(); UI.draw(); const s=stamp(); await fetchFiles(); return s; }
   const blank=()=>({bpm:App.set.bpm,tracks:[{name:'Track 2',blend:1},{name:'Track 1',blend:0}]});
 
   // ---- coming and going
@@ -329,18 +333,18 @@ const Cut = (() => {
     if(on||!App.engine) return; engine=App.engine; cv=$('screen');
     if(!film){ let saved=null, broken=false; try{ const s=await Vault.get('film','now'); saved=s?JSON.parse(s):null; }catch{ broken=true; } film=cleanFilm(saved||blank());
       if(!saved){ const p=structuredClone(App.patch); film.tracks[1].clips.push({id:uid(),name:p.name,start:0,len:film.bar*8,lead:0,in:0,out:0,...cleanParams({},CLIP_PARAMS),patch:cleanPatch(p)}); }
-      last=pack(); if(!saved&&!broken) Files.untouched(last); fetchFiles();
+      last=pack(); if(!saved&&!broken) Files.untouched(stamp()); fetchFiles();
       if(saved) versions().then(v=>Vault.sweep(new Set([film,...v.map(q=>JSON.parse(q.film))].flatMap(q=>q.files.map(f=>f.id))))).catch(()=>{}); }      // throw away files nothing uses, but never on a guess
     if(Ear.on) App.deaf(); if(document.fullscreenElement) document.exitFullscreen();
     on=true; document.body.classList.add('cutting'); document.body.classList.remove('idle'); $('dock').hidden=false; UI.mode(true); UI.top(); sense(); Timeline.draw(); resize(); engine.forget(); if(!film.tracks.some(t=>t.clips.length)&&!film.sound.clips.length) UI.go('add');
   }
   function close(){ if(!on||busy) return; play(false); on=false; document.body.classList.remove('cutting'); $('dock').hidden=true; cv.removeAttribute('style'); UI.mode(false); UI.top(); engine.forget(); App.resize(); App.touch(); if(!Splash.on) $('timeline').focus({preventScroll:true}); }
-  const away=async()=>{ if(film) Rec.stop(); if(film&&last) await Vault.put('film','now',last); }; addEventListener('pagehide',away);
+  const away=async()=>{ if(film) Rec.stop(); if(film&&last) await Vault.put('film','now',stamp()); }; addEventListener('pagehide',away);
 
   const forget=()=>{ past.length=ahead.length=0; Sound.only(new Set(film.files.map(f=>f.id))); Timeline.draw(); };      // no undoing back into the film that was open before
 
   return {open,close,away,forget,peek,versions,recall:v=>swap(JSON.parse(v.film)),tick,resize,play,seek,select,cur,byId,ctx,target,commit,view,touch,stir,turn,value,now,undo,redo,dropCurve,addFx,addRack,add,addFiles,remove,halve,copyTrack,place,tempo,follow,octave,shiftBar,barHere,songOf,bpmText,newTrack,bundle,unbundle,
     clear:()=>swap(blank()),pics,files,paint,exactMedia,keysOf,beatOf,echoing,resetSlots:()=>[...slots.keys()].forEach(freeSlot),
-    get stamp(){return last;},get loading(){return loading>0;},get on(){return on;},get film(){return film;},get T(){return T;},get mark(){return mark;},get playing(){return playing;},get busy(){return busy;},set busy(v){ busy=v; if(!v){ resize(); dirty=true; engine.forget(); } },
+    get stamp(){return stamp();},get pages(){return last;},get loading(){return loading>0;},get on(){return on;},get film(){return film;},get T(){return T;},get mark(){return mark;},get playing(){return playing;},get busy(){return busy;},set busy(v){ busy=v; if(!v){ resize(); dirty=true; engine.forget(); } },
     get canUndo(){return past.length>0;},get canRedo(){return ahead.length>0;},lost(){ slots.forEach(s=>s.tex=null); [...slots.keys()].forEach(freeSlot); }};
 })();

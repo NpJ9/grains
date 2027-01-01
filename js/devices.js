@@ -81,7 +81,7 @@ const Devices = (() => {
       link:el('button',{class:'link'+(link()||drawn()?' on':''),id:id+'-link','aria-expanded':'false','aria-label':`Movement for ${s.label}`,'data-i':'link',onclick:()=>{ if(popped===id){ popped=null; UI.draw(); } else open(); }},svg(20,'M1 8C4 -1 7 -1 10 8S16 17 19 8'))});
     if(link()||auto()) k.style.setProperty('--m',hueOf(link()?.s)); if(Cut.on||link()||auto()) ticks.push([k,()=>k.tell()]); k.take=q=>{ connect(o,s,q); change(); };
     pops[id]=()=>{ const dep=S('d','Depth',-1,1,.25,{fmt:v=>Math.round(v*100)+'%'}), d=link()?UI.kit.slider(id+'-depth',dep,()=>link()?.d??0,v=>{ if(link()) link().d=v; k.tell(); }):null;
-      return [el('h3',{},`What moves ${s.label}`),...chooser(o,s,id),
+      return [el('h2',{},`What moves ${s.label}`),...chooser(o,s,id),
         d?el('div',{class:'row plain','data-i':'depth'},el('label',{for:id+'-depth'},'Depth'),el('div',{class:'sl'},d.inp),d.out):null,
         Cut.on?el('button',{class:'btn',id:id+'-draw',onclick:()=>{ if(drawn()) Cut.dropCurve(o,s.k); else{ popped=null; Lanes.automate(o,s.k); } UI.draw(); }},drawn()?'Clear its automation':'Automate on the timeline'):null]; };
     return k;
@@ -95,7 +95,7 @@ const Devices = (() => {
     const root=el('div',{class:'knob gate'+(link()?' moved':'')+(drawn()?' auto':''),'data-i':'gate'},el('label',{for:id},'On / off'),el('div',{class:'dial'},lamp),out,el('button',{class:'link'+(link()||drawn()?' on':''),id:id+'-link','aria-expanded':'false','aria-label':'What switches '+name,'data-i':'gate',onclick:()=>{ if(popped===id){ popped=null; UI.draw(); } else open(); }},svg(20,'M1 8C4 -1 7 -1 10 8S16 17 19 8')));
     if(link()) root.style.setProperty('--m',hueOf(link().s)); let shown; const go=()=>{ const v=isOn(); if(v===shown) return; shown=v; lamp.setAttribute('aria-checked',v); out.textContent=v?'On':'Off'; }; go(); if(Cut.on||link()) ticks.push([root,go]);
     root.addEventListener('contextmenu',e=>{ e.preventDefault(); e.stopPropagation(); UI.menu(e.clientX,e.clientY,[...gateItems(o,open),...Midi.items(o,'on')]); }); root.take=q=>{ connect(o,s,q); change(); }; root.tell=go; Midi.tag(root,o,'on');
-    pops[id]=()=>[el('h3',{},'What switches '+name),...chooser(o,s,id),link()?el('div',{class:'row plain'},UI.kit.chips('On when it is',[[1,'On when high'],[-1,'On when low']],link().d<0?-1:1,v=>{ link().d=v; change(); },id+'-way')):null,Cut.on?el('button',{class:'btn',id:id+'-draw',onclick:()=>{ if(drawn()) Cut.dropCurve(o,'on'); else{ popped=null; Lanes.automate(o,'on'); } UI.draw(); }},drawn()?'Clear its automation':'Automate on the timeline'):null];
+    pops[id]=()=>[el('h2',{},'What switches '+name),...chooser(o,s,id),link()?el('div',{class:'row plain'},UI.kit.chips('On when it is',[[1,'On when high'],[-1,'On when low']],link().d<0?-1:1,v=>{ link().d=v; change(); },id+'-way')):null,Cut.on?el('button',{class:'btn',id:id+'-draw',onclick:()=>{ if(drawn()) Cut.dropCurve(o,'on'); else{ popped=null; Lanes.automate(o,'on'); } UI.draw(); }},drawn()?'Clear its automation':'Automate on the timeline'):null];
     return root;
   }
   const gateItems=(o,open)=>[...(Cut.on?[[o.a?.on?'Show its automation':'Automate on and off',()=>{ if(!o.on){ o.on=true; App.commit(); } Lanes.automate(o,'on'); }],...(o.a?.on?[['Clear its automation',()=>{ Cut.dropCurve(o,'on'); UI.draw(); }]]:[])]:[]),...(open?[['Let something switch it',open]]:[]),...(o.m.on?[['Stop it switching',()=>{ delete o.m.on; popped=null; change(); }]]:[])];
@@ -121,7 +121,7 @@ const Devices = (() => {
     const head=el('header',{draggable:d.move?'true':undefined,ondblclick:e=>{ if(!e.target.closest('.sw,.tool')&&!narrow&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey) fold(true); },oncontextmenu:e=>{ e.preventDefault(); menu(e.clientX,e.clientY); }},
       d.toggle?el('button',{class:'sw',id:key+'-on',role:'switch','aria-checked':String(d.on),'aria-label':d.name,'data-i':'power',onclick:e=>e.altKey&&d.gate&&!d.move?.o.scene?flipAll(!d.on):d.toggle(),oncontextmenu:e=>{ if(!d.gate) return; e.preventDefault(); e.stopPropagation(); UI.menu(e.clientX,e.clientY,[...gateItems(d.gate),...Midi.items(d.gate,'on')]); }}):null,name,
       d.hush?.deaf?el('button',{class:'tool hush',id:key+'-hush','aria-label':d.name+' does not follow the sound. Let it follow again','data-i':'hush',onclick:()=>hush(d.hush,false)},svg(16,MUTE)):null,narrow?d.extra:[d.extra,d.page?el('button',{class:'tool',id:key+'-learn','aria-label':'Learn about '+d.name,title:'Learn about this',onclick:()=>Learn.open(d.page)},'?'):null,el('button',{class:'tool',id:key+'-fold','aria-label':'Fold '+d.name,'data-i':'fold',onclick:()=>fold(true)},svg(16,FOLD)),el('button',{class:'tool',id:key+'-more','aria-label':'More for '+d.name,title:'Move, reset, remove',onclick:e=>{ const r=e.currentTarget.getBoundingClientRect(); menu(r.left,r.bottom+4); }},svg(16,DOTS))]);
-    const box=el('section',{class:'dev'+(d.on===false?' off':'')+(narrow?' narrow':'')+(d.cls?' '+d.cls:'')+(picked.has(key)?' picked':''),id:'D-'+key,'aria-label':d.name,style:`--c:${d.color||'#8c8280'}`},head,narrow?null:el('div',{class:'in'},d.body())); box.d=d;
+    const box=el('div',{role:'group',class:'dev'+(d.on===false?' off':'')+(narrow?' narrow':'')+(d.cls?' '+d.cls:'')+(picked.has(key)?' picked':''),id:'D-'+key,'aria-label':d.name,style:`--c:${d.color||'#8c8280'}`},head,narrow?null:el('div',{class:'in'},d.body())); box.d=d;
     if(d.gate) Midi.tag(head.firstChild,d.gate,'on');
     if(d.move){ box.move=d.move; head.addEventListener('dragstart',e=>{ moving=d.move; e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',d.name); e.stopPropagation(); }); head.addEventListener('dragend',()=>{ moving=null; drop(null); }); }
     return box;
@@ -234,7 +234,7 @@ const Devices = (() => {
   function pickPanel(){
     const l=chosen(), can=l.filter(n=>n.d.toggle), on=can.some(n=>n.d.on), gone=l.filter(n=>n.d.remove), b=(id,t,f,off)=>el('button',{class:'btn',id:'pk-'+id,disabled:!!off,onclick:f},t);
     picks.hidden=!l.length; info.hidden=l.length>0; if(!l.length) return picks.replaceChildren();
-    picks.replaceChildren(el('h3',{},l.length===1?'1 device chosen':l.length+' devices chosen'),el('div',{class:'pk'},l.every(n=>isNarrow(n.d.uid))?b('fold','Unfold',()=>foldThese(l,false)):b('fold','Fold',()=>foldThese(l,true)),b('power',on?'Switch off':'Switch on',()=>together(d=>{ if(d.toggle&&d.on===on) d.toggle(); }),!can.length),
+    picks.replaceChildren(el('h2',{},l.length===1?'1 device chosen':l.length+' devices chosen'),el('div',{class:'pk'},l.every(n=>isNarrow(n.d.uid))?b('fold','Unfold',()=>foldThese(l,false)):b('fold','Fold',()=>foldThese(l,true)),b('power',on?'Switch off':'Switch on',()=>together(d=>{ if(d.toggle&&d.on===on) d.toggle(); }),!can.length),
       b('gone','Remove',()=>{ together(d=>d.remove?.()); unchoose(); },!gone.length),b('done','Done',unchoose)));
   }
   const MASTERS=[S('pace','Pace',0,3,1),S('light','Exposure',-2,2,0),S('age','Age of film',0,2,1),S('move','Movement',0,2,1)], master=s=>dial('set-'+s.k,s,()=>App.set[s.k],v=>App.set[s.k]=v,{at:[App.set,s.k],help:s.k});
@@ -299,7 +299,7 @@ const Devices = (() => {
   // ---- the info box: says what the thing under the pointer, or the focused one, is for
   let told=null;
   const REST=()=>['Point at anything','This box says what it does. Drag a dial up or down to turn it, hold Shift for fine steps, double-click to reset it.'];
-  function tell(key,title){ if(key===told||!info) return; told=key; const h=key&&(title!==undefined?{t:key.slice(1),d:title}:Help.get(key)), [t,d]=h?[h.t,h.d]:REST(); info.replaceChildren(el('h3',{},t),el('p',{},d),...(h?.page?[el('button',{class:'more',id:'info-more',onclick:()=>Learn.open(h.page)},'Learn more')]:[])); }
+  function tell(key,title){ if(key===told||!info) return; told=key; const h=key&&(title!==undefined?{t:key.slice(1),d:title}:Help.get(key)), [t,d]=h?[h.t,h.d]:REST(); info.replaceChildren(el('h2',{},t),el('p',{},d),...(h?.page?[el('button',{class:'more',id:'info-more',onclick:()=>Learn.open(h.page)},'Learn more')]:[])); }
   let calm; const about=e=>{ const t=e.target; if(!t.closest||$('chain').hidden||shut) return; if(info.contains(t)){ clearTimeout(calm); return; } const a=t.closest('[data-i]'); clearTimeout(calm); if(a) return tell(a.dataset.i); const q=t.closest('[title]'); if(q&&!q.closest('.dev')){ const [name,...rest]=q.title.split(/(?<=\.) /); return tell('='+(q.getAttribute('aria-label')||q.textContent.trim()||name),q.title); } calm=setTimeout(()=>tell(null),1200); };
 
   // ---- dragging devices about, and dropping new ones in from the Add tab

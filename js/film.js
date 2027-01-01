@@ -45,6 +45,8 @@ function cleanFilm(x){                      // accepts anything, returns a film 
   bringMovers(f.movers,[f,...flatFx(f.fx),...f.tracks.flatMap(t=>[t,...flatFx(t.fx)])]); return f;
 }
 const lit=f=>f.tracks.some(t=>t.solo)?f.tracks.filter(t=>t.solo):f.tracks.filter(t=>t.on);   // the tracks that show
+// The film as text, in pages: everything but the clips, and then every clip by itself. Put together they are one piece of JSON.
+const bindPages=(head,rows)=>{ const bits=head.split('"clips":[]'); return bits[0]+rows.map((r,i)=>`"clips":[${r.join()}]${bits[i+1]}`).join('')+bits.slice(rows.length+1).map(b=>'"clips":[]'+b).join(''); };
 const allClips=f=>[...f.tracks.flatMap(t=>t.clips),...f.sound.clips];
 const filmEnd=f=>allClips(f).reduce((e,c)=>Math.max(e,c.start+c.len),0);
 

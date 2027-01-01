@@ -277,12 +277,13 @@ float specks(vec2 p,float g,float s,float th){vec2 q=p*g,i=floor(q),f=q-i;float 
 void main(){vec2 as=vec2(uRes.x/uRes.y,1.),p=v*as;vec3 c=tx(v);float f=floor(uF*.5)*17.3;
  float d=uP[0];float bl=specks(p,9.,f,d*.030)+specks(p,22.,f+3.,d*.022),wh=specks(p,14.,f+40.,d*.030)+specks(p,34.,f+61.,d*.016);
  c=mix(c,c*.12,clamp(bl,0.,1.)*.85);c+=vec3(.62,.60,.54)*clamp(wh,0.,1.)*.55;
- for(int i=0;i<4;i++){float k=float(i),e=floor(uT*.21+k*.37),x=h2(vec2(e,k+3.))*as.x+(n1(uT*1.3+k*9.)-.5)*.02+(n1(p.y*1.4+uT*2.+k)-.5)*.004;
+ for(int i=0;i<4;i++){float k=float(i),e=floor(uT*.21+k*.37),x0=h2(vec2(e,k+3.))*as.x;if(abs(p.x-x0)>.013+7.8/uRes.y*max(1.,uK))continue;     // too far away for this scratch to show
+  float x=x0+(n1(uT*1.3+k*9.)-.5)*.02+(n1(p.y*1.4+uT*2.+k)-.5)*.004;
   float on=step(h2(vec2(e,k+20.)),uP[1]*.9)*smoothstep(.15,.5,n2(vec2(p.y*3.+uF*.7,e+k)));
   float w=1./uRes.y*mix(.6,1.3,h2(vec2(e,k+8.)))*max(1.,uK),l=exp(-sq((p.x-x)/w));
   c=h2(vec2(e,k+31.))<.4?c*(1.-l*on*.75):c+vec3(.55,.60,.50)*l*on*(.25+.35*h1(uF+k));}
  for(int i=0;i<3;i++){float k=float(i),e=floor(uT*.32+k*.33);if(h2(vec2(e,k+60.))>uP[2]*.8)continue;
-  vec2 q=p-vec2(h2(vec2(e,k+61.))*as.x,h2(vec2(e,k+62.)));q=rot(h2(vec2(e,k+63.))*6.28)*q;
+  vec2 q=p-vec2(h2(vec2(e,k+61.))*as.x,h2(vec2(e,k+62.)));if(dot(q,q)>.024)continue;q=rot(h2(vec2(e,k+63.))*6.28)*q;
   float L=.05+.09*h2(vec2(e,k+64.));float y=.05*sin(q.x/L*2.6+k)+.02*sin(q.x/L*7.);
   float dd=abs(q.y-y*L*9.*.35);c*=1.-.8*smoothstep(2.1*uK/uRes.y,.7*uK/uRes.y,dd)*smoothstep(L,L*.9,abs(q.x));}
  o=vec4(c,1);}`},
@@ -314,7 +315,8 @@ gate:{name:'Film gate',params:[
 void main(){float as=uRes.x/uRes.y;vec2 p=(v-.5)*2.*vec2(as,1.);vec3 c=tx(v);
  float in_=.02*min(1.,uP[0]*8.+uP[1]*3.);vec2 b=vec2(mix(as,min(as,1.36),uP[0]),1.)-in_*1.2;
  float r=uP[1]*.22+.001;vec2 a=abs(p)-b+r;float d=length(max(a,0.))+min(max(a.x,a.y),0.)-r;
- d+=(fbm(p*22.)-.5)*.012*uP[2];float s=.003+uP[2]*.03;
+ if(abs(d)<.27)d+=(fbm(p*22.)-.5)*.012*uP[2];       // the rough edge only shows near the edge
+float s=.003+uP[2]*.03;
  float on=step(.001,uP[0]+uP[1]);float m=mix(1.,smoothstep(s*.5,-s,d),on);
  float vg=dot(p/vec2(b.x,1.),p/vec2(b.x,1.));c*=mix(1.,exp(-vg*1.05),uP[3]);
  c+=vec3(.10,.035,.012)*exp(-abs(d)*60.)*uP[2]*on*.5;o=vec4(c*m,1);}`},

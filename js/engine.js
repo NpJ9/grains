@@ -122,8 +122,8 @@ class Engine {
       if(!running(l,env)||!this.ready('s:'+l.scene)) continue;
       const own=SCENES[l.scene].own?env.media?.(l):null; if(SCENES[l.scene].own&&!own) continue;
       const v={}; for(const s of layerSpecs(l)) v[s.k]=live(l,s,env.src,env);
-      this.draw('s:'+l.scene,rig.layer,[,,,env.deaf||l.deaf?this.calm(env.sec??env.t):this.ear,own],{uMA:own?own.w/own.h:1,uT:env.phase(l),uK:K,A:v.a,B:v.b,C:v.c,uMir:[v.mir,v.seg,v.mang,v.moff],uXf:[v.x,v.y,v.size,v.turn],uCol:[v.level,v.hue,v.sat],...(v.pal===undefined?{}:{uPal:PALETTES[v.pal].flat})});
-      this.draw('p:blend',alt,[cur,rig.layer],{uP:[first?1:l.blend]}); swap(); first=false;
+      this.draw('s:'+l.scene,first?cur:rig.layer,[,,,env.deaf||l.deaf?this.calm(env.sec??env.t):this.ear,own],{uMA:own?own.w/own.h:1,uT:env.phase(l),uK:K,A:v.a,B:v.b,C:v.c,uMir:[v.mir,v.seg,v.mang,v.moff],uXf:[v.x,v.y,v.size,v.turn],uCol:[v.level,v.hue,v.sat],...(v.pal===undefined?{}:{uPal:PALETTES[v.pal].flat})});
+      if(!first){ this.draw('p:blend',alt,[cur,rig.layer],{uP:[l.blend]}); swap(); } first=false;      // the first one goes straight on, as there is nothing under it
     }
     return cur;
   }

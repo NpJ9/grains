@@ -9,18 +9,20 @@
 </head>
 <body class="splashing">
 <header id="top">
+  <h1 id="where" class="unseen">Heliochrome, live</h1>
+  <div id="skips" role="group" aria-label="Skip to"><button id="skip-body" hidden>Skip to the browser</button><button id="skip-dock" hidden>Skip to the timeline</button><button id="skip-chain" hidden>Skip to the devices</button></div>
   <button id="home" aria-label="Start screen" title="Start screen"></button>
-  <div id="work"><button id="doc" aria-haspopup="menu"><b></b><span></span><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button><button id="save-now">Save</button></div>
+  <div id="work"><button id="doc" aria-haspopup="menu"><b></b> <span></span><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button><button id="save-now">Save</button><button id="undo" class="sign" aria-label="Undo" title="Undo (Ctrl Z)" disabled></button><button id="redo" class="sign" aria-label="Redo" title="Redo (Ctrl Y)" disabled></button></div>
   <div id="modes" role="group" aria-label="Where you are"><button id="t-live">Live</button><button id="timeline">Timeline</button></div>
-  <div id="tools"><button id="help">Learn</button><button id="music">Music</button><button id="midi" aria-pressed="false" title="Link knobs and pads to controls (Ctrl M)">MIDI</button><button id="full">Full screen</button><button id="shelf" hidden title="Show or hide the browser (Ctrl Alt B)" aria-label="Browser"><svg viewBox="0 0 18 16" width="18" height="16" aria-hidden="true"><path d="M1.5 2.5h15v11h-15zM11.5 2.5v11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><button id="t-export">Export</button></div>
+  <div id="tools"><button id="help" title="How everything works (?)">Learn</button><button id="music" title="Listen to music (M)">Music</button><button id="midi" aria-pressed="false" title="Link knobs and pads to controls (Ctrl M)">MIDI</button><button id="full" title="The picture alone, full screen (F)">Full screen</button><button id="shelf" hidden title="Show or hide the browser (Ctrl Alt B)" aria-label="Browser"><svg viewBox="0 0 18 16" width="18" height="16" aria-hidden="true"><path d="M1.5 2.5h15v11h-15zM11.5 2.5v11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button><button id="t-export">Export</button></div>
 </header>
 <main id="stage">
-  <canvas id="screen" aria-label="Moving picture"></canvas>
+  <canvas id="screen" role="img" aria-label="Moving picture"></canvas>
   <div id="bar">
-    <div id="title"><h1 id="reelName">Heliochrome</h1><p id="reelNote">Threading the projector</p></div>
+    <div id="title"><h2 id="reelName">Heliochrome</h2><p id="reelNote">Threading the projector</p></div>
     <nav aria-label="Playback">
-      <button id="prev">Back</button><button id="next">Next</button>
-      <button id="play">Pause</button><button id="shuffle">Shuffle</button><button id="open" aria-expanded="false" aria-controls="panel">Controls</button>
+      <button id="within" title="Back and Next stay within these. Press to go through all of them again" hidden></button><button id="prev" title="Back (Left arrow)">Back</button><button id="next" title="Next (Right arrow)">Next</button>
+      <button id="play" title="Pause (Space)">Pause</button><button id="shuffle" title="Make up a new look (S)">Shuffle</button><button id="like" class="star" aria-label="Favourite" aria-pressed="false" title="Favourite (L)"></button><button id="open" title="Controls (C)" aria-expanded="false" aria-controls="panel">Controls</button>
     </nav>
   </div>
   <p id="say" role="status"></p>

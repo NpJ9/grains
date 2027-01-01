@@ -23,10 +23,12 @@ const webDisk=()=>{
 const Files = (() => {
   const D=Desktop?.disk||webDisk(), KEY='grains.desk', get=()=>{ try{ return JSON.parse(localStorage.getItem(KEY))||{}; }catch{ return {}; } }, put=o=>{ try{ localStorage.setItem(KEY,JSON.stringify({...get(),...o})); }catch{} };
   // Only what the film holds counts as a change. Layers are numbered afresh each time, and fields may come in another order.
-  const gist=s=>{ try{ return JSON.stringify(cleanFilm(JSON.parse(s)),(k,v)=>k==='folded'||k==='heights'?undefined:k==='layers'?v.map(({id,...l})=>l):typeof v==='number'?Math.round(v*1e5)/1e5:v); }catch{ return s; } };
-  const hash=q=>{ const s=gist(q); let a=0xdeadbeef, b=0x41c6ce57; for(let i=0;i<s.length;i++){ const c=s.charCodeAt(i); a=Math.imul(a^c,2654435761); b=Math.imul(b^c,1597334677); } return (a>>>0).toString(36)+(b>>>0).toString(36)+s.length; };
+  const bare=(k,v)=>k==='folded'||k==='heights'?undefined:k==='layers'?v.map(({id,...l})=>l):typeof v==='number'?Math.round(v*1e5)/1e5:v, gist=s=>{ try{ return JSON.stringify(cleanFilm(JSON.parse(s)),bare); }catch{ return s; } };
+  // The same for the film being worked on, without going through clips that have not changed since the last time.
+  let known=new Map(); const gistOf=({head,rows})=>{ const next=new Map(), clip=s=>{ const g=next.get(s)??known.get(s)??JSON.stringify(cleanFilm({tracks:[{clips:[JSON.parse(s)]}]}).tracks[0].clips[0],bare); next.set(s,g); return g; }, all=rows.map(r=>r.map(clip)); known=next; return bindPages(gist(head),all); };
+  const hash=q=>mash(gist(q)), mash=s=>{ let a=0xdeadbeef, b=0x41c6ce57; for(let i=0;i<s.length;i++){ const c=s.charCodeAt(i); a=Math.imul(a^c,2654435761); b=Math.imul(b^c,1597334677); } return (a>>>0).toString(36)+(b>>>0).toString(36)+s.length; };
   let file=null, saved='', seen=null, sig='', working='';          // file: {token,name} of the film on disk; saved: what the film was when last written; working: what is being done with it
-  const now=()=>{ const s=Cut.stamp; if(s!==seen){ seen=s; sig=hash(s); } return sig; }, dirty=()=>!!Cut.film&&now()!==saved&&(!!file||filmEnd(Cut.film)>0);
+  const now=()=>{ const s=Cut.pages; if(s!==seen){ seen=s; sig=mash(gistOf(s)); } return sig; }, dirty=()=>!!Cut.film&&now()!==saved&&(!!file||filmEnd(Cut.film)>0);
   const settle=(f,s)=>{ file=f; saved=s; put({saved:s,file:!!f}); D.film(f||null); title(); if(Cut.on) UI.draw(); };
   const called=()=>file?file.name.replace(/\.grains$/i,''):Cut.film?.name;
   let shown=''; const title=()=>{ const d=Cut.on&&dirty(), t=JSON.stringify([Cut.on?called():'',d,Splash.look.name]); if(t!==shown){ shown=t; D.title(...JSON.parse(t)); } UI.top(); };
