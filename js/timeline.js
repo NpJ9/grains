@@ -263,8 +263,8 @@ const Timeline = (() => {
   function foldHere(){ const here=Area.here, lane=Area.inLane()&&!$('dock').querySelector(`.auto[data-key="${here}"].offer`), r=Cut.cur(), id=lane?here:r.track?.id||(r.kind==='sound'||here==='sound'?'sound':'film'); Lanes.thin([id],!Lanes.isThin(id)); }
   const pencil=v=>{ if(!Lanes.open.size) Lanes.toggleAll(); Lanes.pencil=v; state(); };
   // Some keys switch something on or off. Held down for longer than a tap, they do it only for that long.
-  let held=null; const latch=(k,f,back=f)=>{ f(); held={k,back,t:performance.now()}; };
-  addEventListener('keyup',e=>{ if(e.key.toLowerCase()!==held?.k) return; const h=held; held=null; if(performance.now()-h.t>450) h.back(); });
+  let held=null; const latch=(k,f,back=f)=>{ f(); held={k,back,t:performance.now()}; };      // from the end of the work to when the key really came up, so a tap on a busy computer is still a tap
+  addEventListener('keyup',e=>{ if(e.key.toLowerCase()!==held?.k) return; const h=held; held=null; if(e.timeStamp-h.t>450) h.back(); });
   // From a clip to its track and back, as between Live's two views.
   function flip(to){ const r=Cut.cur(), t=r.track||F().tracks.find(t=>t.clips.some(c=>c.id===who.clip))||F().tracks.at(-1); if(Devices.shut) Devices.toggle(false); if((to||(r.kind==='clip'?'track':'clip'))==='track') return choose('track',t.id);
     const c=t.clips.find(c=>c.id===who.clip)||t.clips.find(c=>Cut.mark>=c.start&&Cut.mark<c.start+c.len)||t.clips[0]; c?choose('clip',c.id):UI.say('There is no clip on this track yet'); }

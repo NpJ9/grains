@@ -44,7 +44,7 @@ const Export = (() => {
       const vid=new M.CanvasSource(cv,{codec,bitrate:br,keyFrameInterval:2,latencyMode:'quality'}), aud=mix?new M.AudioBufferSource(voice):null;
       out.addVideoTrack(vid,{frameRate:fps}); if(aud) out.addAudioTrack(aud); await out.start();
       eng.size(w,h); cv.width=w; cv.height=h; eng.forget();
-      const first=Math.round(a*sb*fps), total=Math.max(1,Math.round((b-a)*sb*fps)), lead=Cut.echoing(a)||a>0?Math.min(first,fps):0; let sent=0;
+      const first=Math.round(a*sb*fps), total=Math.max(1,Math.round((b-a)*sb*fps)), lead=a>0?Math.min(first,Math.round(fps*Math.max(1,Cut.echoing(a)))):0; let sent=0;
       for(let i=-lead;i<0;i++){ check(); const beat=Cut.beatOf(first+i); await Cut.exactMedia(beat); Cut.paint(beat); }   // so that echoes are already under way
       me.t0=performance.now(); me.note='';
       for(let i=0;i<total;i++){

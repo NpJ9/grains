@@ -94,12 +94,14 @@ function main() {
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => { for (const w of writing.values()) try { fs.rmSync(part(w.p), { force:true }); } catch {} });
 
+  // A virus scanner or a folder being synced can hold a file for a moment. Without one of its scripts the app would not start, so ask again before giving up.
+  const readSure = async (p, n = 0) => { try { return await fsp.readFile(p); } catch (e) { if (n > 7 || ['ENOENT', 'EISDIR', 'ENOTDIR'].includes(e.code)) throw e; await new Promise(r => setTimeout(r, 40 * (n + 1))); return readSure(p, n + 1); } };
   app.whenReady().then(() => {
     protocol.handle('app', async req => {
       const u = new URL(req.url), no = () => new Response('Not found', { status:404 }); if (u.host !== 'grains' || req.method !== 'GET') return no();
       const film = /^\/__file\/([\w-]+)$/.exec(u.pathname); if (film) { const p = tokens.get(film[1]); return p ? net.fetch(pathToFileURL(p).toString()) : no(); }
       const p = path.normalize(path.join(WEB, decodeURIComponent(u.pathname))); if (!p.startsWith(WEB + path.sep)) return no();
-      try { return new Response(await fsp.readFile(p), { headers:{ 'content-type':TYPES[path.extname(p).slice(1)] || 'application/octet-stream', 'content-security-policy':RULES, 'x-content-type-options':'nosniff', ...(app.isPackaged ? {} : { 'cache-control':'no-store' }) } }); } catch { return no(); }
+      try { return new Response(await readSure(p), { headers:{ 'content-type':TYPES[path.extname(p).slice(1)] || 'application/octet-stream', 'content-security-policy':RULES, 'x-content-type-options':'nosniff', ...(app.isPackaged ? {} : { 'cache-control':'no-store' }) } }); } catch { return no(); }
     });
     // midiSysex: Electron asks for this name whenever a page wants MIDI, also when it wants no system messages, as here.
     const s = session.defaultSession, OK = ['media', 'display-capture', 'fullscreen', 'screen-wake-lock', 'clipboard-sanitized-write', 'midi', 'midiSysex'], mine = u => typeof u === 'string' && (u + '/').startsWith(HOME);

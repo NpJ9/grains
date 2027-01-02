@@ -124,7 +124,7 @@ const Cut = (() => {
     engine.end(out,fe.frame,2**(live(film,LIGHT,fe.src,{...fe,react:0})+(flash?.15*reacting*fe.src.hit:0))*1.1); return true;
   }
   let keys_=null, keysAt=-1; const keysOf=()=>keysAt===rev&&keys_?keys_:(keysAt=rev,keys_=keysNow()), keysNow=()=>{ const k=new Set(['p:mix']); film.tracks.forEach(t=>{ t.clips.forEach(c=>engine.keysFor(c.patch).forEach(q=>k.add(q))); engine.keysFor({layers:[],fx:t.fx}).forEach(q=>k.add(q)); }); engine.keysFor({layers:[],fx:film.fx}).forEach(q=>k.add(q)); return [...k]; };
-  const echoing=beat=>[film.fx,...lit(film).map(t=>t.fx),...active(beat).map(c=>c.patch.fx)].some(l=>flatFx(l).some(f=>f.on&&EFFECTS[f.id]?.history));
+  const echoing=beat=>[film.fx,...lit(film).map(t=>t.fx),...active(beat).map(c=>c.patch.fx)].reduce((s,l)=>flatFx(l).reduce((s,f)=>f.on&&EFFECTS[f.id]?.history?Math.max(s,EFFECTS[f.id].lead(f.p)):s,s),0);      // seconds of film that what remembers needs to get going, 0 without any
   const beatOf=f=>f/film.fps/bs(), frameOf=beat=>Math.floor(beat*bs()*film.fps+1e-4);
 
   // ---- picture size: the film's own shape, fitted into the window
