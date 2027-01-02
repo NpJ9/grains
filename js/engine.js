@@ -25,7 +25,7 @@ class Engine {
     this.float=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'));
     this.par=gl.getExtension('KHR_parallel_shader_compile');
     this.vao=gl.createVertexArray(); gl.bindVertexArray(this.vao);
-    this.progs={}; this.errors=[]; this.main=null; this.mini=null; this.hum=null;
+    this.progs={}; this.errors=[]; this.main=null; this.minis={}; this.hum=null;
     const tex=gl.createTexture(); this.ear={tex}; gl.bindTexture(gl.TEXTURE_2D,tex); gl.texStorage2D(gl.TEXTURE_2D,1,gl.R8,Ear.W,Ear.H);
     for(const [k,v] of [['MIN_FILTER','LINEAR'],['MAG_FILTER','LINEAR'],['WRAP_S','CLAMP_TO_EDGE'],['WRAP_T','CLAMP_TO_EDGE']]) gl.texParameteri(gl.TEXTURE_2D,gl['TEXTURE_'+k],gl[v]);
   }
@@ -185,10 +185,10 @@ class Engine {
   forget(){ if(!this.main) return; const gl=this.gl; Object.values(this.main.hist).forEach(t=>{ gl.bindFramebuffer(gl.FRAMEBUFFER,t.fbo); gl.clear(gl.COLOR_BUFFER_BIT); }); }
   still(patch,env,w=240,h=135,warm=0,later){      // small picture of a patch, as a data URL; warm: moments to run first, for echoes; later: see fetch
     const gl=this.gl; if(!this.ready('p:out')) return '';
-    if(!this.mini){ this.mini=this.rig(w*2,h*2); this.miniOut=this.target(w,h,false,true); }
-    Object.values(this.mini.hist).forEach(t=>{ gl.bindFramebuffer(gl.FRAMEBUFFER,t.fbo); gl.clear(gl.COLOR_BUFFER_BIT); });
-    for(let i=warm;i>0;i--) this.render(patch,this.mini,{...env,t:env.t-i*.3,phase:l=>env.phase(l)-i*.3});
-    const r=this.render(patch,this.mini,env); this.draw('p:out',this.miniOut,[r,r],{uF:1,uP:[1.1,0]});
+    const {rig,out}=this.minis[w+'x'+h]??={rig:this.rig(w*2,h*2),out:this.target(w,h,false,true)};      // one for each size: clips on the timeline are smaller than the panel's
+    Object.values(rig.hist).forEach(t=>{ gl.bindFramebuffer(gl.FRAMEBUFFER,t.fbo); gl.clear(gl.COLOR_BUFFER_BIT); });
+    for(let i=warm;i>0;i--) this.render(patch,rig,{...env,t:env.t-i*.3,phase:l=>env.phase(l)-i*.3});
+    const r=this.render(patch,rig,env); this.draw('p:out',out,[r,r],{uF:1,uP:[1.1,0]});
     const px=new Uint8ClampedArray(w*h*4); if(later) return this.fetch(px,w,h); gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px); return this.print(px,w,h);
   }
   fetch(px,w,h){                            // the same, without stopping to wait for the graphics card: ready() says when, url() gives the picture
